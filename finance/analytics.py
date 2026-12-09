@@ -189,8 +189,27 @@ def _by_kind(instruments, value, cost, total, samples, curves, bench, as_of, set
                 "liquidity": _group(active, value, lambda i: i.liquidity.value, LIQUIDITY_ORDER),
             },
             "by_fy": _years(members, external, as_of, settings),
+            "pension": _pension(members),
         })
     return views
+
+
+def _pension(members):
+    """EPS across all your employers: what each paid in, and the wage months covered (your service).
+    Closed accounts count too: EPS stays where it was paid in, and service adds up across employers."""
+    accounts = sorted(((i, i.meta["eps"]) for i in members if i.meta.get("eps")),
+                      key=lambda a: a[1]["months"][:1] or ["9999-12"])
+    if not accounts:
+        return None
+    seen, rows = set(), []
+    for i, eps in accounts:
+        new = [m for m in eps["months"] if m not in seen]   # a month paid by both employers in a move counts once
+        seen.update(eps["months"])
+        rows.append({"name": i.provider or i.name, "paid": _r(eps["paid"]), "months": len(new),
+                     "first": eps["months"][0] if eps["months"] else None,
+                     "last": eps["months"][-1] if eps["months"] else None})
+    return {"paid": _r(sum(eps["paid"] for _, eps in accounts)), "months": len(seen),
+            "first": min(seen) if seen else None, "accounts": rows}
 
 
 def _deductions_by_fy(instruments, settings):

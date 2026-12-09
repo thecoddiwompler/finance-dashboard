@@ -56,6 +56,21 @@ def test_same_day_sell_and_rebuy_is_not_new_money(portfolio):
     assert s["money_out"] == 0
 
 
+def test_pension_adds_up_across_employers(paths, write_rows):
+    def pay(day, account, month):
+        return {"date": day, "type": "CONTRIBUTION", "account": account, "wage_month": month,
+                "employee": "1800", "employer": "550", "pension": "1250"}
+    # May 2024 is paid by both employers in the month of the move: it's one month of service
+    write_rows("epf", "FY2024-25", [pay("2024-05-01", "Old", "Apr-2024"), pay("2024-06-01", "Old", "May-2024"),
+                                    pay("2024-06-15", "New", "May-2024"), pay("2024-07-01", "New", "Jun-2024")])
+    import_all(paths, "epf")
+    epf = analytics.analyze(paths, today=TODAY)["by_kind"][0]
+    assert epf["pension"] == {"paid": 5000, "months": 3, "first": "2024-04", "accounts": [
+        {"name": "Old", "paid": 2500, "months": 2, "first": "2024-04", "last": "2024-05"},
+        {"name": "New", "paid": 2500, "months": 1, "first": "2024-05", "last": "2024-06"}]}
+    assert epf["value"] == pytest.approx(4 * (1800 + 550))   # EPS isn't part of the value
+
+
 def test_types_are_not_netted_against_each_other(paths, write_rows):
     # A stock sold on the day an EPF contribution lands is money out and money in, not a move
     write_rows("stocks", "FY2024-25", [stock("2024-05-02", "BUY", "AAA", "10", "100"),

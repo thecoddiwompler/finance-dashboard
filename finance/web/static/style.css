@@ -322,6 +322,17 @@ section { display: grid; gap: 16px; min-width: 0; scroll-margin-top: 64px; }  /*
 
 /* Allocation */
 .two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pension { display: grid; gap: 20px; }
+.pension-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.pension-stats .value { font-size: 26px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; margin: 4px 0; }
+.pension-stats .note { color: var(--ink-2); font-size: 13px; }
+.service-bar { display: flex; gap: 2px; height: 12px; margin-bottom: 6px; border-radius: 6px; overflow: hidden; }
+.service-bar .seg { min-width: 4px; }
+.service-bar .rest { flex: 1; background: var(--grid); }
+.service-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.service-legend li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 14px; }
+.service-legend .small { display: block; color: var(--ink-2); font-size: 13px; }
+.service-legend .amt { font-weight: 600; font-variant-numeric: tabular-nums; }
 .stack { display: flex; gap: 2px; height: 28px; }
 .stack .seg { min-width: 4px; height: 100%; }
 .stack .seg:first-child { border-radius: 4px 0 0 4px; }
@@ -493,7 +504,7 @@ th .sort:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; bord
 .error { color: var(--down-text); }
 
 @media (max-width: 900px) {
-  .hero-row, .two-col { grid-template-columns: 1fr; }
+  .hero-row, .two-col, .pension-stats { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
   .top, main, .notice-wrap, .tabs { padding-left: 16px; padding-right: 16px; }

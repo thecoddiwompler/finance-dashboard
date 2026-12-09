@@ -1,7 +1,7 @@
 """Instrument types. To add one: subclass UnitHolding or BalanceAccount, register it here,
 and write an importer for it in finance/importers/."""
 
-from .base import BalanceAccount, Instrument, UnitHolding
+from .base import BalanceAccount, Instrument, UnitHolding, carry_switch_costs
 from .cash import Cash
 from .fixed_deposit import FixedDeposit
 from .gold import Gold
@@ -24,4 +24,4 @@ def from_record(record):
         raise ValueError(f"Unknown instrument kind {record.kind!r} for {record.name}") from None
 
 
-__all__ = ["INSTRUMENT_TYPES", "BalanceAccount", "Instrument", "UnitHolding", "from_record"]
+__all__ = ["INSTRUMENT_TYPES", "BalanceAccount", "Instrument", "UnitHolding", "carry_switch_costs", "from_record"]

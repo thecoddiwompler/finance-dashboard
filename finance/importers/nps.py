@@ -49,11 +49,11 @@ class NpsImporter(CsvImporter):
                     prices.add((row.date(), price))
                 if kind == "PRICE":
                     continue
-                if kind == "BUY":
-                    row.choice("share", {"employee", "employer"})  # every contribution says whose it is
+                # Every contribution says whose it is: it decides the deduction (80CCD(1) or 80CCD(2)).
+                share = row.choice("share", {"employee", "employer"}) if kind == "BUY" else ""
                 units = row.number("units", required=True)
                 record.transactions.append(Txn(row.date(), TxnType(kind), amount=row.number("amount", required=True),
-                                               units=units, price=price, note=row.text("note", "")))
+                                               units=units, price=price, note=row.text("note", ""), share=share))
                 held += units if kind in ("BUY", "SWITCH_IN") else -units
             record.prices = sorted(prices)
             records.append(record)

@@ -13,7 +13,7 @@ The **Overview** tab covers the whole portfolio:
 
 Each instrument you have added gets **its own tab** (Mutual funds, Stocks & ETFs, NPS, EPF and so on)
 with that instrument's value and return, its holdings, growth against Nifty 50 and a 7% FD, its mix by
-category and provider, a year-by-year table (value, money in and out, interest, gains booked, 80C), its
+category and provider, a year-by-year table (value, money in and out, interest, gains booked, tax-saving), its
 closed holdings and its transactions. Tabs have their own addresses, such as
 `http://127.0.0.1:5000/#mutual_fund`, so you can bookmark one.
 
@@ -86,6 +86,7 @@ python -m finance serve         # add --port 5001 if 5000 is taken (macOS AirPla
 │   │   ├── gold/        FY2024-25.csv  FY2025-26.csv …
 │   │   ├── silver/  platinum/
 │   │   └── other/       watches, diamonds, anything without a daily rate
+├── settings.toml                 ← your settings, such as the year you moved to the new tax regime
 ├── statements/                   ← your original downloads, kept for reference; never read
 ├── ledger/                       ← written by `import`; don't edit
 └── cache/                        ← downloaded prices; safe to delete
@@ -199,7 +200,7 @@ from the price history.
 | `scheme_title`, `fund_manager`, `plan` | | As on the statement, e.g. `ALPHA PENSION FUND SCHEME E - TIER I DIRECT`, `Alpha`, `Direct` |
 | `scheme_class` | | `E`, `C`, `G` or `A` for the classic schemes |
 | `asset_class`, `category` | required | `equity`, `debt` or `other`; e.g. `Government bonds` |
-| `share` | for BUY | `employee` or `employer` |
+| `share` | for BUY | `employee` or `employer`: your own contributions are 80CCD(1), your employer's 80CCD(2) |
 
 ### EPF: `standard/epf/`
 
@@ -212,12 +213,15 @@ shown but not counted, because it pays a pension rather than being money you can
 |---|---|
 | `OPENING_BALANCE` | Dated 1 April. On an account's first row, a non-zero balance counts as money you put in |
 | `CONTRIBUTION` | A monthly contribution (with `wage_month`, `epf_wages`, `eps_wages`) |
-| `TRANSFER_IN`, `TRANSFER_OUT` | Your balance moving between your own employers' accounts |
+| `TRANSFER_IN`, `TRANSFER_OUT` | Your balance moving between your own employers' accounts. Not a withdrawal: no gain is booked, and the cost moves to the new account |
 | `WITHDRAWAL` | Paid out to you |
 | `INTEREST` | Credited once a year |
 | `CLOSING_BALANCE` | Checked against the entries |
 
 `account` names the employer's account, for example `Example Ltd`.
+
+NPS works the same way: a `SWITCH_OUT` and `SWITCH_IN` (changing scheme or fund manager) book no
+gain. See "Switches that aren't sales" under [How the numbers work](#how-the-numbers-work).
 
 ### PPF: `standard/ppf/`
 
@@ -335,6 +339,27 @@ your total and emergency reserve, but not towards investment returns.
 
 ---
 
+## Settings: `settings.toml`
+
+Your choices that change the numbers live in `~/Documents/finance-data/settings.toml`, next to your
+data and never in this repository. `python -m finance init` creates it when it's missing, and never
+overwrites it. Edit it in any text editor, then reload the dashboard; no re-import is needed.
+
+```toml
+[tax]
+# The first financial year you filed under the new tax regime, or "never" for the old regime throughout.
+new_regime_from = "FY2023-24"
+```
+
+| Setting | What it changes | Default (no file) |
+|---|---|---|
+| `tax.new_regime_from` | Which years count as new-regime for **Tax-saving**. From that year on, only your employer's NPS contribution counts (80CCD(2)). Before it, 80C and 80CCD(1) count too. Write a year like `"FY2023-24"`, or `"never"`. | `"FY2023-24"`, when the new regime became the default |
+
+`python -m finance status` prints what it read (`Tax regime: new from FY 2023-24 (settings.toml)`).
+If the file has a mistake, `status` and the dashboard name the file and the value to fix.
+
+---
+
 ## Troubleshooting
 
 | You see | What to do |
@@ -348,6 +373,7 @@ your total and emergency reserve, but not towards investment returns.
 | Yellow "Files in standard/ changed" banner | Run `python -m finance import`, then reload. |
 | `Address already in use` | Use another port: `python -m finance serve --port 5001`. |
 | `No module named flask` | Run `source .venv/bin/activate` inside `~/Documents/finance-dashboard` first. |
+| `settings.toml: new_regime_from is …` | Write a financial year in quotes, like `"FY2023-24"`, or `"never"`. |
 
 ---
 
@@ -365,6 +391,18 @@ your total and emergency reserve, but not towards investment returns.
   - Debt funds bought from April 2023, and FD interest: your slab rate.
   - Gold, jewellery and property: long-term after 24 months; gold ETFs and SGBs after 12 months.
   - EPF, PPF and NPS Tier I: tax-exempt.
+- **Tax-saving:** contributions that qualify for a deduction, before the yearly limits.
+  - Old regime: ELSS, your EPF share and PPF (80C), your own NPS (80CCD(1)), your employer's NPS (80CCD(2)).
+  - New regime: only your employer's NPS contribution (80CCD(2)).
+  - Which years are new-regime comes from `new_regime_from` in [settings.toml](#settings-settingstoml).
+- **Switches that aren't sales:** changing NPS scheme or fund manager, and moving EPF (or PPF)
+  between employers or banks, isn't a sale and isn't taxed. So:
+  - The switch books no gain, and the cost of what moved goes with it into the receiving scheme or
+    account. The gain stays on paper there.
+  - Its two sides are matched by date: a transfer in recorded before its transfer out (common for
+    EPF) waits for it, and one switch out can feed several schemes.
+  - In **Closed holdings** such a row reads "Moved, not sold".
+  - A mutual fund switch, by contrast, is a sale in tax law and books its gain.
 
 These are estimates to guide decisions, not tax advice.
 

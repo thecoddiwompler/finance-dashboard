@@ -38,7 +38,12 @@
       </section>
 
       <section>
-        <div class="section-head"><h2>Instruments</h2><p class="caption">Open a row, or a tab above, for that instrument's holdings, history and transactions.</p></div>
+        <div class="section-head"><h2>Where your money is</h2><p class="caption">The dot shows each instrument's main asset class, coloured as in the asset mix. Click one to open it.</p></div>
+        <div class="kind-tiles" id="kind-tiles"></div>
+      </section>
+
+      <section>
+        <div class="section-head"><h2>Instruments</h2><p class="caption">Click a column heading to sort, or a row to open that instrument.</p></div>
         <div class="card flush"><div class="table-wrap" id="instruments"></div></div>
       </section>
 
@@ -65,7 +70,7 @@
           <div class="chart-head">
             <div>
               <h3>Value vs. invested</h3>
-              <p class="caption">Weekly. The orange line puts your exact deposits and withdrawals into a Nifty 50 index fund instead.</p>
+              <p class="caption">Weekly. Green shading is gain on paper, red a loss. The orange line puts your exact deposits and withdrawals into a Nifty 50 index fund instead. Click a legend entry to hide or show it.</p>
             </div>
             <ul class="legend" id="growth-legend"></ul>
           </div>
@@ -97,6 +102,7 @@
           <div class="card" id="unrealized"></div>
         </div>
         <div class="card flush"><div class="table-wrap" id="tax-table"></div></div>
+        <p class="fineprint" id="regime-note"></p>
       </section>
     </div>
 
@@ -152,19 +158,22 @@
       <section class="two-col" id="k-mix"></section>
 
       <section>
-        <div class="section-head"><h2>Year by year</h2><p class="caption">Value on each 31 March; the current year is to date. Money in and out is netted per day, as above.</p></div>
+        <div class="section-head"><h2>Year by year</h2><p class="caption" id="k-years-caption">Value on each 31 March; the current year is to date. Money in and out is netted per day, as above.</p></div>
         <div class="card flush"><div class="table-wrap" id="k-years"></div></div>
       </section>
 
       <section id="k-exited-section">
-        <div class="section-head"><h2>Closed holdings</h2><p class="caption">Return is annualised (XIRR) when held over a year, absolute otherwise.</p></div>
+        <div class="section-head"><h2>Closed holdings</h2><p class="caption">Return is annualised (XIRR) when held over a year, absolute otherwise. A switch between NPS schemes or an EPF transfer isn't a sale: its gain moves with the money and stays on paper.</p></div>
         <div class="card flush"><div class="table-wrap" id="k-exited"></div></div>
       </section>
 
-      <section>
+      <section id="k-txn-section">
         <div class="section-head">
           <h2>Transactions</h2>
-          <input class="search" id="k-txn-search" type="search" placeholder="Filter by name, type or note" aria-label="Filter transactions">
+          <div class="filters">
+            <button class="chip" id="k-txn-month" type="button" title="Show every month again" hidden></button>
+            <input class="search" id="k-txn-search" type="search" placeholder="Filter by name, type or note" aria-label="Filter transactions">
+          </div>
         </div>
         <div class="card flush"><div class="table-wrap" id="k-transactions"></div></div>
         <button class="btn more" id="k-txn-more" type="button">Show more</button>

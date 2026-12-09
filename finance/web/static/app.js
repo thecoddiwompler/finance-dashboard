@@ -1,7 +1,8 @@
 'use strict';
 
 // page: 'overview' or an instrument kind from by_kind, read from the URL hash (#mutual_fund)
-const state = { data: null, page: 'overview', range: 0, charts: {}, txnLimit: 25, prefs: loadPrefs() };
+// hidden: {chart key: Set of series labels switched off in its legend}; txnMonth: 'YYYY-MM' picked on a tab's bar chart
+const state = { data: null, page: 'overview', range: 0, charts: {}, hidden: {}, txnLimit: 25, txnMonth: null, prefs: loadPrefs() };
 const $ = (id) => document.getElementById(id);
 const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 
@@ -38,7 +39,6 @@ function compact(v, digits = 2) {
   if (a >= 1e3) return `${s}₹${trim(a / 1e3, 1)}K`;
   return `${s}₹${Math.round(a)}`;
 }
-function signedCompact(v) { return v == null ? '—' : (Math.round(v) > 0 ? '+' : '') + compact(v); }
 function pct(v, digits = 1) { return v == null ? '—' : `${v.toFixed(digits)}%`; }
 function rate(v) { return v == null ? '—' : pct(v * 100); }
 function parseDate(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d || 1); }
@@ -55,11 +55,24 @@ function plural(n, word) { return `${n} ${word}${n === 1 ? '' : 's'}`; }
 // '4.581 g', '2 pieces', '9,164.557 units'
 function quantity(n, unit) { return `${UNITS.format(n)} ${unit === 'piece' && n !== 1 ? 'pieces' : unit}`; }
 function gainClass(v) { return v > 0.5 ? 'up' : v < -0.5 ? 'down' : ''; }
+function rateClass(v) { return v > 0.0005 ? 'up' : v < -0.0005 ? 'down' : ''; }
+// A gain or loss shows its direction as colour plus an arrow, never colour alone, and no sign: ▲ ₹9.22L, ▼ ₹3.6K.
+function gain(v, fmt = compact) {
+  if (v == null) return '—';
+  const dir = gainClass(v);
+  return h('span', { class: `gain ${dir}` }, `${{ up: '▲ ', down: '▼ ' }[dir] || ''}${fmt(Math.abs(v))}`);
+}
+// The same for a table cell, with the percentage underneath
+function gainCell(v, percent) {
+  return [gain(v, money), percent == null ? null : h('span', { class: 'small' }, pct(Math.abs(percent)))];
+}
+// A rate of return in its direction's colour: 8.9% in green
+function rateText(v, suffix = '') { return v == null ? '—' : h('span', { class: rateClass(v) }, `${pct(v * 100)}${suffix}`); }
 // XIRR over short periods annualises noise, so under a year show the plain return.
-function returnCell(xirr, gain, invested, days) {
-  if (xirr == null && gain == null) return '—';
-  if (days >= 365 && xirr != null) return pct(xirr * 100);
-  return invested ? `${pct((gain / invested) * 100)} abs` : '—';
+function returnCell(xirr, earned, invested, days) {
+  if (xirr == null && earned == null) return '—';
+  if (days >= 365 && xirr != null) return rateText(xirr);
+  return invested ? rateText(earned / invested, ' abs') : '—';
 }
 
 // ---------- DOM helpers ----------
@@ -82,21 +95,35 @@ function alpha(hex, a) {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
-// group: optional { key(row), label(key, rows) } to insert a header row whenever the key changes.
-function table(columns, rows, foot, group) {
+// columns: { label, render(row), num?, key? (its footer cell), sort?(row) → number or text to sort by }.
+// opts: { foot: {key: content}, rowClass(row) }. A column with `sort` gets a heading button: the first click
+// puts numbers high to low and text A to Z, the next click reverses it.
+function table(columns, rows, opts = {}) {
   const cell = (tag, col, content) => h(tag, { class: col.num ? 'num' : null }, content);
-  const body = [];
-  rows.forEach((r, i) => {
-    if (group && (i === 0 || group.key(rows[i - 1]) !== group.key(r))) {
-      const members = rows.filter((x) => group.key(x) === group.key(r));
-      body.push(h('tr', { class: 'group' }, h('th', { colspan: columns.length, scope: 'rowgroup' }, group.label(group.key(r), members))));
-    }
-    body.push(h('tr', null, columns.map((c) => cell('td', c, c.render(r)))));
+  const tbody = h('tbody');
+  const fill = (list) => tbody.replaceChildren(...list.map((r) =>
+    h('tr', { class: opts.rowClass?.(r) }, columns.map((c) => cell('td', c, c.render(r))))));
+  fill(rows);
+  const heads = columns.map((c) => {
+    if (!c.sort) return cell('th', c, c.label);
+    const th = cell('th', c, h('button', { class: 'sort', type: 'button' }, c.label));
+    th.firstChild.addEventListener('click', () => {
+      const numeric = rows.some((r) => typeof c.sort(r) === 'number');
+      const first = numeric ? 'descending' : 'ascending';
+      const order = th.getAttribute('aria-sort') === first ? (numeric ? 'ascending' : 'descending') : first;
+      for (const other of heads) other.removeAttribute('aria-sort');
+      th.setAttribute('aria-sort', order);
+      const key = (r) => c.sort(r) ?? (numeric ? -Infinity : '');
+      const compare = (a, b) => {
+        const x = key(a), y = key(b);
+        return numeric ? (x > y) - (x < y) : String(x).localeCompare(String(y));
+      };
+      fill(rows.slice().sort((a, b) => compare(a, b) * (order === 'ascending' ? 1 : -1)));
+    });
+    return th;
   });
-  return h('table', null,
-    h('thead', null, h('tr', null, columns.map((c) => cell('th', c, c.label)))),
-    h('tbody', null, body),
-    foot ? h('tfoot', null, h('tr', null, columns.map((c) => cell('td', c, foot[c.key] ?? '')))) : null);
+  return h('table', null, h('thead', null, h('tr', null, heads)), tbody,
+    opts.foot ? h('tfoot', null, h('tr', null, columns.map((c) => cell('td', c, opts.foot[c.key] ?? '')))) : null);
 }
 function withSmall(main, small, cls) {
   return [h('span', { class: cls }, main), small ? h('span', { class: 'small' }, small) : null];
@@ -160,6 +187,7 @@ function route() {
   if (page !== state.page) {
     state.page = page;
     state.txnLimit = 25;
+    state.txnMonth = null;
     $('k-txn-search').value = '';
     window.scrollTo(0, 0);
   }
@@ -184,8 +212,9 @@ function renderHero(p, v, label, meta) {
   $(`${p}hero-value`).textContent = money(v.value);
   const delta = $(`${p}hero-delta`);
   delta.hidden = v.counts_in_returns === false;  // bank balances have no gain
-  delta.className = `delta ${gainClass(v.unrealized)}`;
-  delta.textContent = `${v.unrealized >= 0 ? '▲' : '▼'} ${signedMoney(v.unrealized)} (${pct(v.unrealized_pct)}) unrealised gain`;
+  delta.className = 'delta';
+  delta.replaceChildren(gain(v.unrealized, money), h('span', { class: gainClass(v.unrealized) },
+    ` (${pct(Math.abs(v.unrealized_pct ?? 0))}) unrealised ${v.unrealized < -0.5 ? 'loss' : 'gain'}`));
   $(`${p}hero-meta`).textContent = meta;
 }
 
@@ -199,9 +228,9 @@ function returnTiles(v, first, asOf) {
   return [
     ['Invested', compact(v.cost), 'Cost of what you hold now'],
     annualised
-      ? ['XIRR', rate(v.xirr), `Annualised return since ${fmtMonth(first)}`]
-      : ['Return', pct((v.lifetime_gain / v.money_in) * 100), `Not annualised: under a year since ${fmtMonth(first)}`],
-    ['Lifetime gain', signedCompact(v.lifetime_gain), `${compact(v.realized)} booked + ${compact(v.unrealized)} on paper`],
+      ? ['XIRR', rateText(v.xirr), `Annualised return since ${fmtMonth(first)}`]
+      : ['Return', rateText(v.lifetime_gain / v.money_in), `Not annualised: under a year since ${fmtMonth(first)}`],
+    ['Lifetime gain', gain(v.lifetime_gain), `${compact(v.realized)} booked + ${compact(v.unrealized)} on paper`],
     ['Net money in', compact(v.net_invested), `${compact(v.money_in)} put in, ${compact(v.money_out)} taken out`],
   ];
 }
@@ -215,7 +244,7 @@ function renderCompare(p, you, b, fd) {
   $(`${p}compare`).replaceChildren(...tiles.map((t) => h('div', { class: `card tile ${t.cls || ''}` },
     h('div', { class: 'label' }, t.label),
     h('div', { class: 'value' }, `${rate(t.xirr)} XIRR`),
-    h('div', { class: 'note' }, `Worth ${compact(t.value)} today · ${signedCompact(t.gain)} gain`))));
+    h('div', { class: 'note' }, `Worth ${compact(t.value)} today · `, gain(t.gain), t.gain < -0.5 ? ' loss' : ' gain'))));
 }
 
 function cutoffIndex(dates, months) {
@@ -249,7 +278,7 @@ const crosshair = {
 const endLabel = {
   id: 'endLabel',
   afterDatasetsDraw(chart, _args, opts) {
-    if (!opts || !opts.text) return;
+    if (!opts || !opts.text || !chart.isDatasetVisible(0)) return;
     const point = chart.getDatasetMeta(0).data.at(-1);
     if (!point) return;
     const ends = chart.data.datasets.map((_, i) => chart.getDatasetMeta(i).data.at(-1)?.y ?? point.y);
@@ -305,8 +334,22 @@ function chartTooltip(title, rows) {
   };
 }
 
-function legend(el, items) {
-  el.replaceChildren(...items.map((it) => h('li', null, h('span', { class: it.rect ? 'key-rect' : 'key-line', style: { background: it.color } }), it.label)));
+// Legend entries double as switches: click one to hide or show its series. The choice sticks across redraws.
+function legend(el, key, items) {
+  const hidden = (state.hidden[key] ??= new Set());
+  el.replaceChildren(...items.map((it) => h('li', null, h('button', {
+    type: 'button', class: 'legend-item', 'aria-pressed': String(!hidden.has(it.label)),
+    title: 'Show or hide this series',
+    onclick: (e) => {
+      const show = hidden.has(it.label);
+      if (show) hidden.delete(it.label); else hidden.add(it.label);
+      e.currentTarget.setAttribute('aria-pressed', String(show));
+      const chart = state.charts[key];
+      const i = chart ? chart.data.datasets.findIndex((ds) => ds.label === it.label) : -1;
+      if (i >= 0) { chart.setDatasetVisibility(i, show); chart.update(); }
+    },
+  }, h('span', { class: it.rect ? 'key-rect' : 'key-line', style: { background: it.color } }), it.label))));
+  return (label) => !hidden.has(label);
 }
 
 // t: { d, value, cost, bench }. Without returns (bank balances) only the value line is drawn.
@@ -314,31 +357,35 @@ function renderGrowth(p, t, valueLabel, returns = true) {
   const i0 = cutoffIndex(t.d, state.range);
   const labels = t.d.slice(i0);
   const value = t.value.slice(i0), cost = t.cost.slice(i0), bench = t.bench.slice(i0);
-  const c = { value: css('--s1'), cost: css('--muted'), bench: css('--s2') };
+  const c = { value: css('--s1'), cost: css('--muted'), bench: css('--s2'), up: css('--up-text'), down: css('--down-text') };
   const hasBench = returns && bench.some((v) => v != null);
+  const BENCH = 'Nifty 50, same cash flows';
 
-  legend($(`${p}growth-legend`), [
+  const shown = legend($(`${p}growth-legend`), `${p}growth`, [
     { label: valueLabel, color: c.value },
     returns && { label: 'Invested', color: c.cost },
-    hasBench && { label: 'Nifty 50, same cash flows', color: c.bench },
+    hasBench && { label: BENCH, color: c.bench },
   ].filter(Boolean));
 
   const line = (label, data, color, extra) => ({
     label, data, borderColor: color, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5,
     pointHoverBorderWidth: 2, pointHoverBorderColor: css('--surface'), pointHoverBackgroundColor: color,
-    borderJoinStyle: 'round', borderCapStyle: 'round', fill: false, ...extra,
+    borderJoinStyle: 'round', borderCapStyle: 'round', fill: false, hidden: !shown(label), ...extra,
   });
-  const datasets = [line(valueLabel, value, c.value, { fill: 'origin', backgroundColor: alpha(c.value, 0.1) })];
+  // With returns, the band between value and invested is the gain on paper: green above, red below.
+  const fill = returns ? { fill: { target: 1, above: alpha(c.up, 0.16), below: alpha(c.down, 0.16) } }
+    : { fill: 'origin', backgroundColor: alpha(c.value, 0.1) };
+  const datasets = [line(valueLabel, value, c.value, fill)];
   if (returns) datasets.push(line('Invested', cost, c.cost));
-  if (hasBench) datasets.push(line('Nifty 50, same cash flows', bench, c.bench));
+  if (hasBench) datasets.push(line(BENCH, bench, c.bench));
 
   const options = baseOptions(labels, chartTooltip(
     (i) => fmtDate(labels[i]),
     (i) => [
-      { color: c.value, value: money(value[i]), label: valueLabel },
-      returns && { color: c.cost, value: money(cost[i]), label: 'Invested' },
-      hasBench && { color: c.bench, value: money(bench[i]), label: 'Nifty 50, same flows' },
-      returns && { value: signedMoney(value[i] - cost[i]), label: 'Gain on paper' },
+      shown(valueLabel) && { color: c.value, value: money(value[i]), label: valueLabel },
+      returns && shown('Invested') && { color: c.cost, value: money(cost[i]), label: 'Invested' },
+      hasBench && shown(BENCH) && { color: c.bench, value: money(bench[i]), label: 'Nifty 50, same flows' },
+      returns && { value: gain(value[i] - cost[i], money), label: value[i] < cost[i] ? 'Loss on paper' : 'Gain on paper' },
     ].filter(Boolean)));
   options.plugins.endLabel = { text: compact(value.at(-1)), color: c.value };
   draw(`${p}growth`, $(`${p}growth-chart`), { type: 'line', data: { labels, datasets }, options, plugins: [crosshair, endLabel] });
@@ -352,11 +399,12 @@ function renderGrowth(p, t, valueLabel, returns = true) {
     { label: 'Date', render: (r) => fmtDate(r.iso) },
     { label: 'Value', num: true, render: (r) => money(r.v) },
     returns && { label: 'Invested', num: true, render: (r) => money(r.c) },
-    returns && { label: 'Gain', num: true, render: (r) => signedMoney(r.v - r.c) },
+    returns && { label: 'Gain', num: true, render: (r) => gain(r.v - r.c, money) },
     hasBench && { label: 'Nifty 50, same flows', num: true, render: (r) => money(r.b) },
   ].filter(Boolean), rows.reverse()));
 }
 
+// On an instrument tab (p 'k-'), clicking a month lists its transactions; clicking it again clears that.
 function renderFlows(p, monthly) {
   $(`${p}flows-card`).hidden = !monthly.length;
   if (!monthly.length) return;
@@ -365,22 +413,31 @@ function renderFlows(p, monthly) {
   const rows = monthly.slice(i0);
   const labels = months.slice(i0);
   const c = { in: css('--s1'), out: css('--s2') };
-  legend($(`${p}flows-legend`), [{ label: 'Put in', color: c.in, rect: true }, { label: 'Taken out', color: c.out, rect: true }]);
+  const picking = p === 'k-';
+  const shown = legend($(`${p}flows-legend`), `${p}flows`,
+    [{ label: 'Put in', color: c.in, rect: true }, { label: 'Taken out', color: c.out, rect: true }]);
 
+  // A picked month stays in full colour and the rest fade, so the choice is visible on the chart.
+  const tint = (color) => rows.map((r) => (picking && state.txnMonth && r.m !== state.txnMonth ? alpha(color, 0.3) : color));
   const bar = (label, data, color) => ({
-    label, data, backgroundColor: color, hoverBackgroundColor: color, borderRadius: 4, borderSkipped: 'start',
-    maxBarThickness: 24, categoryPercentage: 0.85, barPercentage: 0.9, stack: 'flows',
+    label, data, backgroundColor: tint(color), hoverBackgroundColor: color, borderRadius: 4, borderSkipped: 'start',
+    maxBarThickness: 24, categoryPercentage: 0.85, barPercentage: 0.9, stack: 'flows', hidden: !shown(label),
   });
   const options = baseOptions(labels, chartTooltip(
     (i) => fmtMonth(labels[i]),
     (i) => [
-      { color: c.in, value: money(rows[i].in), label: 'Put in' },
-      { color: c.out, value: money(rows[i].out), label: 'Taken out' },
+      shown('Put in') && { color: c.in, value: money(rows[i].in), label: 'Put in' },
+      shown('Taken out') && { color: c.out, value: money(rows[i].out), label: 'Taken out' },
       { value: signedMoney(rows[i].in - rows[i].out), label: 'Net' },
-    ]));
+    ].filter(Boolean)));
   options.scales.x.stacked = true;
   options.scales.y.stacked = true;
   options.scales.y.grid.color = (ctx) => (ctx.tick.value === 0 ? css('--axis') : css('--grid'));
+  if (picking) {
+    // Redrawing replaces this chart, so wait until Chart.js has finished handling the click.
+    options.onClick = (_e, active) => { if (active.length) setTimeout(pickMonth, 0, rows[active[0].index].m); };
+    options.onHover = (e, active) => { e.native.target.style.cursor = active.length ? 'pointer' : 'default'; };
+  }
   draw(`${p}flows`, $(`${p}flows-chart`), {
     type: 'bar',
     data: { labels, datasets: [bar('Put in', rows.map((r) => r.in), c.in), bar('Taken out', rows.map((r) => -r.out), c.out)] },
@@ -388,7 +445,8 @@ function renderFlows(p, monthly) {
   });
 
   const totalIn = rows.reduce((a, r) => a + r.in, 0), totalOut = rows.reduce((a, r) => a + r.out, 0);
-  $(`${p}flows-caption`).textContent = `Per month: ${compact(totalIn)} in, ${compact(totalOut)} out over this period. Switches and same-day sell-and-rebuys are netted out.`;
+  $(`${p}flows-caption`).textContent = `Per month: ${compact(totalIn)} in, ${compact(totalOut)} out over this period. Switches and same-day sell-and-rebuys are netted out.`
+    + (picking ? ' Click a month to list its transactions.' : '');
   $(`${p}flows-table`).replaceChildren(table([
     { label: 'Month', render: (r) => fmtMonth(`${r.m}-01`) },
     { label: 'Put in', num: true, render: (r) => (r.in ? money(r.in) : '—') },
@@ -461,10 +519,11 @@ function renderOverview(d) {
   renderHero('', s, 'Total value', `${s.active_count} holdings · ${s.exited_count} closed · investing since ${fmtMonth(s.first_date)}`);
   renderTiles('', [
     ['Invested', compact(s.cost), 'Cost of what you hold now'],
-    ['XIRR', rate(s.xirr), `Annualised return since ${fmtMonth(s.first_date)}`],
-    ['Lifetime gain', signedCompact(s.lifetime_gain), `${compact(s.realized)} booked + ${compact(s.unrealized)} on paper`],
+    ['XIRR', rateText(s.xirr), `Annualised return since ${fmtMonth(s.first_date)}`],
+    ['Lifetime gain', gain(s.lifetime_gain), `${compact(s.realized)} booked + ${compact(s.unrealized)} on paper`],
     ['Net money in', compact(s.net_invested), `${compact(s.money_in)} put in, ${compact(s.money_out)} taken out`],
   ]);
+  renderKindTiles(d);
   renderInstruments(d);
   renderSignals(d);
   renderCompare('', { xirr: s.xirr, value: s.invest_value, gain: s.lifetime_gain }, d.benchmark, d.fd);
@@ -475,6 +534,28 @@ function renderOverview(d) {
   renderTax(d);
 }
 
+// The instrument's main asset class, which colours its dot as in the asset mix
+function mainClass(k) {
+  return k.allocation.asset_class.reduce((top, c) => (c.value > top.value ? c : top), { name: null, value: 0 }).name;
+}
+
+function renderKindTiles(d) {
+  $('kind-tiles').replaceChildren(...d.by_kind.map((k) => {
+    const color = css(CLASS_COLORS[mainClass(k)] || '--muted');
+    return h('a', { class: 'kind-tile', href: `#${k.kind}` },
+      h('div', { class: 'kind-tile-head' },
+        h('span', { class: 'dot', style: { background: color, boxShadow: `0 0 0 3px ${alpha(color, 0.22)}` }, 'aria-hidden': 'true' }),
+        h('span', { class: 'kind-tile-label' }, k.label),
+        h('span', { class: 'kind-tile-weight' }, pct(k.weight))),
+      h('div', { class: 'kind-tile-value' }, money(k.value)),
+      h('div', { class: 'kind-tile-gain' }, k.counts_in_returns
+        ? [gain(k.unrealized), h('span', { class: 'kind-tile-pct' }, pct(Math.abs(k.unrealized_pct ?? 0)))]
+        : h('span', { class: 'kind-tile-pct' }, 'Cash: no gain or loss')),
+      h('div', { class: 'kind-tile-bar', 'aria-hidden': 'true' },
+        h('span', { style: { width: `${Math.min(100, k.weight)}%`, background: color } })));
+  }));
+}
+
 function renderInstruments(d) {
   const s = d.summary;
   const counts = (k) => [k.active_count ? plural(k.active_count, 'holding') : 'All closed', k.exited_count ? `${k.exited_count} closed` : null]
@@ -482,21 +563,21 @@ function renderInstruments(d) {
   const weight = (w) => h('span', { class: 'weight' },
     h('span', { class: 'track', 'aria-hidden': 'true' }, h('span', { style: { width: `${Math.min(100, w)}%` } })), pct(w));
   const el = table([
-    { key: 'name', label: 'Instrument', render: (k) => [h('a', { class: 'row-link', href: `#${k.kind}` }, k.label), h('span', { class: 'small' }, counts(k))] },
-    { key: 'value', label: 'Value', num: true, render: (k) => money(k.value) },
-    { key: 'cost', label: 'Invested', num: true, render: (k) => (k.counts_in_returns ? money(k.cost) : '—') },
-    { key: 'gain', label: 'Gain', num: true, render: (k) => (k.counts_in_returns ? withSmall(signedMoney(k.unrealized), pct(k.unrealized_pct), gainClass(k.unrealized)) : '—') },
-    { key: 'xirr', label: 'Return', num: true, render: (k) => returnCell(k.xirr, k.lifetime_gain, k.money_in, daysBetween(k.first_date, d.as_of)) },
-    { key: 'weight', label: 'Weight', num: true, render: (k) => weight(k.weight) },
+    { key: 'name', label: 'Instrument', sort: (k) => k.label, render: (k) => [h('a', { class: 'row-link', href: `#${k.kind}` }, k.label), h('span', { class: 'small' }, counts(k))] },
+    { key: 'value', label: 'Value', num: true, sort: (k) => k.value, render: (k) => money(k.value) },
+    { key: 'cost', label: 'Invested', num: true, sort: (k) => k.cost, render: (k) => (k.counts_in_returns ? money(k.cost) : '—') },
+    { key: 'gain', label: 'Gain', num: true, sort: (k) => (k.counts_in_returns ? k.unrealized : null), render: (k) => (k.counts_in_returns ? gainCell(k.unrealized, k.unrealized_pct) : '—') },
+    { key: 'xirr', label: 'Return', num: true, sort: (k) => k.xirr, render: (k) => returnCell(k.xirr, k.lifetime_gain, k.money_in, daysBetween(k.first_date, d.as_of)) },
+    { key: 'weight', label: 'Weight', num: true, sort: (k) => k.weight, render: (k) => weight(k.weight) },
   ], d.by_kind, {
-    name: 'Total', value: money(s.value), cost: money(s.cost),
-    gain: h('span', { class: gainClass(s.unrealized) }, signedMoney(s.unrealized)), xirr: rate(s.xirr), weight: '100%',
+    rowClass: () => 'link-row',
+    foot: { name: 'Total', value: money(s.value), cost: money(s.cost), gain: gain(s.unrealized, money), xirr: rateText(s.xirr), weight: '100%' },
   });
   // The whole row opens the tab; the link inside keeps it reachable by keyboard.
-  for (const row of el.tBodies[0].rows) {
-    row.classList.add('link-row');
-    row.addEventListener('click', (e) => { if (!e.target.closest('a')) row.querySelector('a').click(); });
-  }
+  el.addEventListener('click', (e) => {
+    const row = e.target.closest('tbody tr');
+    if (row && !e.target.closest('a')) row.querySelector('a').click();
+  });
   $('instruments').replaceChildren(el);
 }
 
@@ -646,20 +727,27 @@ function renderTax(d) {
 
   const u = t.unrealized;
   const rows = [
-    ['Equity, long-term', money(u.equity_lt)],
-    ['Equity, short-term (20% if sold)', money(u.equity_st)],
-    ['Debt, gold and other assets', money(u.other)],
+    ['Equity, long-term', gain(u.equity_lt, money)],
+    ['Equity, short-term (20% if sold)', gain(u.equity_st, money)],
+    ['Debt, gold and other assets', gain(u.other, money)],
   ];
-  if (u.exempt) rows.push(['Tax-free (EPF, PPF, NPS Tier I)', money(u.exempt)]);
+  if (u.exempt) rows.push(['Tax-free (EPF, PPF, NPS Tier I)', gain(u.exempt, money)]);
   if (t.upcoming_lt.value) rows.push([`Equity turning long-term by ${fmtDate(t.upcoming_lt.next_date)} or within 60 days`, money(t.upcoming_lt.value)]);
   $('unrealized').replaceChildren(
     h('h3', null, 'Gains on paper'),
     h('dl', { class: 'kv' }, rows.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
     h('p', { class: 'fineprint' }, 'Debt fund units bought after 1 Apr 2023 and FD interest are taxed at your slab rate however long you hold them.'));
 
-  const dash = (v) => (v ? h('span', { class: gainClass(v) }, signedMoney(v)) : '—');
+  // Each year's regime comes from settings.toml in the data folder; analytics applies it.
+  const since = d.settings.new_regime_from;
+  $('regime-note').textContent = 'Tax-saving is what you put in that qualifies for a deduction, before the yearly limits '
+    + '(₹1.5L across 80C and 80CCD(1), plus ₹50K more for your own NPS). In a new-regime year only your employer’s NPS '
+    + `contribution, 80CCD(2), counts. ${since ? `New regime from ${since}` : 'Old regime every year'}, `
+    + `as new_regime_from in ${d.settings.file} says.`;
+
+  const dash = (v) => (v ? gain(v, money) : '—');
   $('tax-table').replaceChildren(table([
-    { label: 'Financial year', render: (r) => r.fy },
+    { label: 'Financial year', render: (r) => withSmall(r.fy, `${r.regime === 'new' ? 'New' : 'Old'} regime`) },
     { label: 'Equity LTCG', num: true, render: (r) => dash(r.equity_lt) },
     { label: 'Equity STCG', num: true, render: (r) => dash(r.equity_st) },
     { label: 'Other, long-term', num: true, render: (r) => dash(r.other_lt) },
@@ -687,7 +775,7 @@ function renderKind(d, v) {
   $('k-growth-section').hidden = v.timeline.d.length < 2;
   $('k-growth-title').textContent = returns ? 'Value vs. invested' : 'Balance';
   $('k-growth-caption').textContent = returns
-    ? `Weekly. The orange line puts the exact money you moved in and out of ${v.label} into a Nifty 50 index fund instead.`
+    ? `Weekly. Green shading is gain on paper, red a loss. The orange line puts the exact money you moved in and out of ${v.label} into a Nifty 50 index fund instead.`
     : 'Weekly, from the balances you recorded.';
   renderKindCharts(v);
   renderMix(v);
@@ -722,22 +810,23 @@ function renderKindHoldings(d, v) {
     return `${quantity(r.units, r.unit)} ${r.price != null ? `× ₹${PRICE.format(r.price)}` : '· valued at cost'}`;
   };
   const share = (r) => (v.value ? (r.value / v.value) * 100 : 0);
+  const many = rows.length > 1;   // sorting one row is no use
+  const sortBy = (fn) => (many ? fn : null);
   const cols = [
-    { key: 'name', label: 'Holding', render: (r) => withSmall(r.name, [r.category, r.plan || r.provider].filter(Boolean).join(' · ')) },
-    { key: 'value', label: 'Value', num: true, render: (r) => withSmall(money(r.value), valueDetail(r)) },
-    v.counts_in_returns && { key: 'cost', label: 'Invested', num: true, render: (r) => withSmall(money(r.cost), r.avg_cost != null ? `avg ₹${PRICE.format(r.avg_cost)}` : null) },
-    v.counts_in_returns && { key: 'gain', label: 'Gain', num: true, render: (r) => withSmall(signedMoney(r.gain), pct(r.gain_pct), gainClass(r.gain)) },
-    has('xirr') && { key: 'xirr', label: 'Return', num: true, render: (r) => (r.xirr == null ? '—' : returnCell(r.xirr, r.gain, r.cost, daysBetween(r.since, d.as_of))) },
-    rows.length > 1 && { key: 'share', label: `Share of ${v.label}`, num: true, render: (r) => pct(share(r)) },
-    has('lt_share') && { key: 'lt', label: 'Long-term', num: true, render: (r) => (r.lt_share == null ? '—' : pct(r.lt_share, 0)) },
-    { key: 'since', label: 'Since', render: (r) => fmtMonth(r.since) },
+    { key: 'name', label: 'Holding', sort: sortBy((r) => r.name), render: (r) => withSmall(r.name, [r.category, r.plan || r.provider].filter(Boolean).join(' · ')) },
+    { key: 'value', label: 'Value', num: true, sort: sortBy((r) => r.value), render: (r) => withSmall(money(r.value), valueDetail(r)) },
+    v.counts_in_returns && { key: 'cost', label: 'Invested', num: true, sort: sortBy((r) => r.cost), render: (r) => withSmall(money(r.cost), r.avg_cost != null ? `avg ₹${PRICE.format(r.avg_cost)}` : null) },
+    v.counts_in_returns && { key: 'gain', label: 'Gain', num: true, sort: sortBy((r) => r.gain), render: (r) => gainCell(r.gain, r.gain_pct) },
+    has('xirr') && { key: 'xirr', label: 'Return', num: true, sort: sortBy((r) => r.xirr), render: (r) => (r.xirr == null ? '—' : returnCell(r.xirr, r.gain, r.cost, daysBetween(r.since, d.as_of))) },
+    many && { key: 'share', label: `Share of ${v.label}`, num: true, sort: (r) => r.value, render: (r) => pct(share(r)) },
+    has('lt_share') && { key: 'lt', label: 'Long-term', num: true, sort: sortBy((r) => r.lt_share), render: (r) => (r.lt_share == null ? '—' : pct(r.lt_share, 0)) },
+    { key: 'since', label: 'Since', sort: sortBy((r) => r.since), render: (r) => fmtMonth(r.since) },
   ].filter(Boolean);
-  const foot = rows.length > 1 ? {
-    name: 'Total', value: money(v.value), cost: money(v.cost),
-    gain: h('span', { class: gainClass(v.unrealized) }, signedMoney(v.unrealized)),
+  const foot = many ? {
+    name: 'Total', value: money(v.value), cost: money(v.cost), gain: gain(v.unrealized, money),
     xirr: returnCell(v.xirr, v.lifetime_gain, v.money_in, daysBetween(v.first_date, d.as_of)), share: '100%',
   } : null;
-  $('k-holdings').replaceChildren(rows.length ? table(cols, rows, foot) : h('p', { class: 'empty' }, `You hold no ${v.label} now. Closed holdings and past transactions are below.`));
+  $('k-holdings').replaceChildren(rows.length ? table(cols, rows, { foot }) : h('p', { class: 'empty' }, `You hold no ${v.label} now. Closed holdings and past transactions are below.`));
   $('k-holdings-caption').textContent = has('lt_share') ? 'Long-term = share of units you could sell today at the lower long-term tax rate.' : '';
 }
 
@@ -745,34 +834,52 @@ function renderYears(v) {
   const rows = v.by_fy;
   const any = (key) => rows.some((r) => r[key]);
   const dash = (x) => (x ? money(x) : '—');
+  const saving = any('deductions');
+  $('k-years-caption').textContent = 'Value on each 31 March; the current year is to date. Money in and out is netted per day, as above.'
+    + (saving ? ' Tax-saving follows each year’s tax regime, set in settings.toml in your data folder.' : '');
   $('k-years').replaceChildren(table([
     { label: 'Financial year', render: (r) => withSmall(r.fy, r === rows[0] ? `to ${fmtDate(r.end)}` : null) },
     { label: v.counts_in_returns ? 'Value at year end' : 'Balance at year end', num: true, render: (r) => money(r.value) },
     any('money_in') && { label: 'Put in', num: true, render: (r) => dash(r.money_in) },
     any('money_out') && { label: 'Taken out', num: true, render: (r) => dash(r.money_out) },
     any('income') && { label: 'Interest & dividends', num: true, render: (r) => dash(r.income) },
-    any('realized') && { label: 'Gains booked', num: true, render: (r) => (r.realized ? h('span', { class: gainClass(r.realized) }, signedMoney(r.realized)) : '—') },
-    any('deductions') && { label: 'Tax-saving (80C, 80CCD)', num: true, render: (r) => dash(r.deductions) },
+    any('realized') && { label: 'Gains booked', num: true, render: (r) => (r.realized ? gain(r.realized, money) : '—') },
+    saving && { label: 'Tax-saving (80C, 80CCD)', num: true, render: (r) => dash(r.deductions) },
   ].filter(Boolean), rows));
 }
 
 function renderKindExited(d, v) {
   const rows = d.exited.filter((r) => r.kind === v.kind);
   $('k-exited-section').hidden = !rows.length;
+  const sortBy = (fn) => (rows.length > 1 ? fn : null);
   $('k-exited').replaceChildren(table([
-    { label: 'Holding', render: (r) => withSmall(r.name, r.category) },
-    { label: 'Held', render: (r) => withSmall(`${fmtMonth(r.first)} – ${fmtMonth(r.last)}`, duration(r.held_days)) },
-    { label: 'Invested', num: true, render: (r) => money(r.invested) },
-    { label: 'Got back', num: true, render: (r) => money(r.withdrawn) },
-    { label: 'Gain', num: true, render: (r) => h('span', { class: gainClass(r.gain) }, signedMoney(r.gain)) },
-    { label: 'Return', num: true, render: (r) => returnCell(r.xirr, r.gain, r.invested, r.held_days) },
+    { label: 'Holding', sort: sortBy((r) => r.name), render: (r) => withSmall(r.name, r.category) },
+    { label: 'Held', sort: sortBy((r) => r.held_days), render: (r) => withSmall(`${fmtMonth(r.first)} – ${fmtMonth(r.last)}`, duration(r.held_days)) },
+    { label: 'Invested', num: true, sort: sortBy((r) => r.invested), render: (r) => money(r.invested) },
+    { label: 'Got back', num: true, sort: sortBy((r) => r.withdrawn), render: (r) => withSmall(money(r.withdrawn), r.moved ? 'Moved, not sold' : null) },
+    { label: 'Gain', num: true, sort: sortBy((r) => r.gain), render: (r) => withSmall(gain(r.gain, money), r.moved ? 'Carried over, not booked' : null) },
+    { label: 'Return', num: true, sort: sortBy((r) => r.xirr), render: (r) => returnCell(r.xirr, r.gain, r.invested, r.held_days) },
   ], rows));
+}
+
+// A month picked on the bar chart (or the same one again, to clear it) filters the transactions below.
+function pickMonth(month, scroll = true) {
+  state.txnMonth = state.txnMonth === month ? null : month;
+  state.txnLimit = 25;
+  const v = kindView();
+  renderFlows('k-', v.monthly);
+  renderKindTransactions(state.data, v);
+  if (state.txnMonth && scroll) $('k-txn-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function renderKindTransactions(d, v) {
   const all = d.transactions.filter((t) => t.kind === v.kind);
   const q = $('k-txn-search').value.trim().toLowerCase();
-  const rows = all.filter((t) => !q || `${t.name} ${TXN_LABELS[t.type] || t.type} ${t.note || ''}`.toLowerCase().includes(q));
+  const month = state.txnMonth;
+  const rows = all.filter((t) => (!month || t.date.startsWith(month))
+    && (!q || `${t.name} ${TXN_LABELS[t.type] || t.type} ${t.note || ''}`.toLowerCase().includes(q)));
+  $('k-txn-month').hidden = !month;
+  if (month) $('k-txn-month').textContent = `${fmtMonth(`${month}-01`)} ✕`;
   const has = (key) => all.some((t) => t[key] != null);
   // One unit gets a plain column ("Grams"); a mix, like jewellery in grams and watches in pieces, says it per row.
   const units = [...new Set(all.filter((t) => t.units != null).map((t) => t.unit))];
@@ -820,7 +927,7 @@ async function load() {
   $('app').setAttribute('aria-busy', 'true');
   try {
     const res = await fetch('/api/portfolio');
-    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `${res.status} ${res.statusText}`);
     state.data = await res.json();
     render();
   } catch (err) {
@@ -856,6 +963,7 @@ function setupControls() {
   });
 
   $('k-txn-search').addEventListener('input', () => { state.txnLimit = 25; renderKindTransactions(state.data, kindView()); });
+  $('k-txn-month').addEventListener('click', () => pickMonth(state.txnMonth, false));
   $('k-txn-more').addEventListener('click', () => { state.txnLimit += 50; renderKindTransactions(state.data, kindView()); });
 
   $('refresh').addEventListener('click', async () => {

@@ -157,8 +157,8 @@ def test_nps(paths, write_rows):
     (nps,) = result.records
     assert (nps.id, nps.name, nps.provider) == ("NPS:I:ALPHA PENSION FUND SCHEME E - TIER I", "Alpha Scheme E · Tier I", "Alpha")
     assert nps.meta == {"tier": "I", "scheme": "E"}
-    assert [(t.type, t.units) for t in nps.transactions] == [
-        (TxnType.BUY, 100), (TxnType.FEE, 1), (TxnType.SWITCH_OUT, 99)]
+    assert [(t.type, t.units, t.share) for t in nps.transactions] == [
+        (TxnType.BUY, 100, "employee"), (TxnType.FEE, 1, ""), (TxnType.SWITCH_OUT, 99, "")]
     assert nps.prices == [(D("2023-04-10"), 10), (D("2023-07-08"), 11), (D("2024-03-31"), 12), (D("2024-05-05"), 13)]
     assert result.warnings == []
 

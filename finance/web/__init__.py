@@ -5,6 +5,7 @@ import threading
 from flask import Flask, jsonify, render_template
 
 from .. import analytics, ledger, prices
+from ..config import SettingsError
 
 
 def create_app(paths):
@@ -28,7 +29,10 @@ def create_app(paths):
     @app.get("/api/portfolio")
     def portfolio():
         threading.Thread(target=refresh_prices, daemon=True).start()  # serves cached prices meanwhile
-        return jsonify(analytics.analyze(paths))
+        try:
+            return jsonify(analytics.analyze(paths))
+        except SettingsError as exc:  # a typo in settings.toml: say where, rather than a bare 500
+            return jsonify({"error": str(exc)}), 500
 
     @app.post("/api/refresh")
     def refresh():

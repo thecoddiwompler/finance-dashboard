@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 
+from finance.instruments import carry_switch_costs
 from finance.models import Liquidity, TaxClass
 from finance.prices import PriceHistory
 
@@ -71,7 +72,13 @@ class TestUnitHolding:
         nps = make("nps", [txn("2024-01-01", "BUY", 5000, units=100)], meta={"tier": "I"})
         assert nps.value_on(D("2024-02-01")) == 5000
         assert nps.tax_class is TaxClass.EXEMPT and nps.liquidity is Liquidity.LOCKED
-        assert nps.deductions() == [(D("2024-01-01"), 5000, "80CCD")]
+        assert nps.deductions() == [(D("2024-01-01"), 5000, "80CCD(1)")]    # your own contribution
+
+    def test_employer_nps_contribution_is_80ccd2(self):
+        nps = make("nps", [txn("2024-01-01", "BUY", 5000, units=100, share="employee"),
+                           txn("2024-02-01", "BUY", 3000, units=60, share="employer")], meta={"tier": "I"})
+        assert [section for _, _, section in nps.deductions()] == ["80CCD(1)", "80CCD(2)"]
+        assert make("nps", [txn("2024-01-01", "BUY", 5000, units=100, share="employer")], meta={"tier": "II"}).deductions() == []
 
 
 class TestBalanceAccount:
@@ -141,3 +148,41 @@ def test_debt_fund_lots_bought_after_april_2023_are_slab():
 
 def test_liquid_fund_counts_as_liquid():
     assert make("mutual_fund", asset_class="debt", category="Liquid").liquidity is Liquidity.LIQUID
+
+
+class TestSwitchesThatArentSales:
+    """NPS scheme changes and EPF transfers book no gain; their cost moves into the receiving holding."""
+
+    def test_nps_switch_carries_cost(self):
+        e = make("nps", [txn("2024-01-01", "BUY", 1000, units=100), txn("2025-01-10", "SWITCH_OUT", 1500, units=100)],
+                 meta={"tier": "I"})
+        c = make("nps", [txn("2025-01-14", "SWITCH_IN", 1500, units=50)], meta={"tier": "I"})
+        carry_switch_costs([e, c])
+        assert e.realized == [] and e.moved_out == [(D("2025-01-10"), 1500, 1000)]
+        assert c.cost == pytest.approx(1000)          # the 500 gain is still on paper, in Scheme C
+
+    def test_chain_and_split(self):
+        e = make("nps", [txn("2024-01-01", "BUY", 1000, units=100), txn("2024-06-03", "SWITCH_OUT", 1200, units=100)],
+                 meta={"tier": "I"})
+        c = make("nps", [txn("2024-06-05", "SWITCH_IN", 1200, units=60), txn("2024-09-01", "BUY", 500, units=25),
+                         txn("2025-01-03", "SWITCH_OUT", 2000, units=85)], meta={"tier": "I"})
+        g = make("nps", [txn("2025-01-07", "SWITCH_IN", 1500, units=40)], meta={"tier": "I"})
+        a = make("nps", [txn("2025-01-07", "SWITCH_IN", 500, units=20)], meta={"tier": "I"})
+        carry_switch_costs([e, c, g, a])
+        assert c.moved_out == [(D("2025-01-03"), 2000, pytest.approx(1500))]   # carried 1000 + bought 500
+        assert (g.cost, a.cost) == (pytest.approx(1125), pytest.approx(375))    # split by amount
+        assert sum(r.gain for inst in (e, c, g, a) for r in inst.realized) == 0
+
+    def test_epf_transfer_in_recorded_before_the_transfer_out(self):
+        old = make("epf", [txn("2023-01-01", "DEPOSIT", 8000, note="employee"), txn("2024-03-31", "INTEREST", 2000),
+                           txn("2024-05-07", "SWITCH_OUT", 10000)])
+        new = make("epf", [txn("2024-04-01", "SWITCH_IN", 9500), txn("2025-03-01", "SWITCH_IN", 500)])
+        carry_switch_costs([old, new])
+        assert old.realized == []
+        assert new.cost_on(D("2025-03-02")) == pytest.approx(8000)   # all of the old account's cost, late top-up too
+
+    def test_mutual_fund_switch_is_a_sale(self):
+        a = make("mutual_fund", [txn("2024-01-01", "BUY", 1000, units=100), txn("2025-01-10", "SWITCH_OUT", 1500, units=100)])
+        b = make("mutual_fund", [txn("2025-01-10", "SWITCH_IN", 1500, units=10)])
+        carry_switch_costs([a, b])
+        assert a.realized[0].gain == pytest.approx(500) and b.cost == pytest.approx(1500)

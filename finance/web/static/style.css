@@ -20,6 +20,7 @@
   --serious: #ec835a;
   --critical: #d03b3b;
   --up-text: #006300;
+  --up-fill: #008300;
   --down-text: #b8302f;
   --info: #2a78d6;
   --radius: 12px;
@@ -44,6 +45,7 @@
     --s5: #d55181;
     --s1-track: #184f95;
     --up-text: #2fbf2f;
+    --up-fill: #2aad2a;
     --down-text: #f07a7a;
     --info: #3987e5;
   }
@@ -66,6 +68,7 @@
   --s5: #d55181;
   --s1-track: #184f95;
   --up-text: #2fbf2f;
+  --up-fill: #2aad2a;
   --down-text: #f07a7a;
   --info: #3987e5;
 }
@@ -119,6 +122,8 @@ p { margin: 0; }
   outline-offset: 2px;
 }
 .btn.icon { width: 34px; padding: 6px 0; }
+.btn.icon svg { display: block; width: 16px; height: 16px; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn.icon[aria-pressed="true"] { background: var(--surface-2); }
 .btn[disabled] { opacity: 0.6; cursor: progress; }
 
 /* Tabs: Overview plus one per instrument type */
@@ -169,6 +174,7 @@ main { padding-bottom: 48px; transition: opacity 0.2s; }
 main[aria-busy="true"] { opacity: 0.55; }
 .page { display: grid; gap: 40px; }
 section { display: grid; gap: 16px; min-width: 0; scroll-margin-top: 64px; }  /* clear of the sticky tabs */
+.page-foot { max-width: none; border-top: 1px solid var(--border); padding-top: 12px; }
 .section-head {
   display: flex;
   flex-wrap: wrap;
@@ -197,7 +203,27 @@ section { display: grid; gap: 16px; min-width: 0; scroll-margin-top: 64px; }  /*
 .up { color: var(--up-text); }
 .down { color: var(--down-text); }
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.tile { display: flex; flex-direction: column; gap: 4px; }
+.tile { display: flex; flex-direction: column; gap: 4px; transition: border-color 0.15s, background-color 0.15s; }
+
+/* Total value taken apart. A part, its legend entry and its tile share a colour and light up together. */
+[data-part="in"] { --part: var(--s1); }
+[data-part="gain"] { --part: var(--up-fill); }
+[data-part="cash"] { --part: var(--muted); }
+.makeup.loss [data-part="gain"], .tile.loss[data-part="gain"] { --part: var(--down-text); }
+.makeup { display: grid; gap: 14px; margin-top: 22px; }
+.makeup-bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; }
+.makeup-bar .part { position: relative; flex: 1 1 0; min-width: 4px; background: var(--part); outline: none; transition: opacity 0.15s; }
+.makeup-bar .part:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
+.makeup-bar .lost { position: absolute; inset: 0 0 0 auto; background: repeating-linear-gradient(135deg, var(--down-text) 0 3px, var(--surface) 3px 5px); }
+.makeup-bar.grow { animation: makeup-grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes makeup-grow { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.makeup-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 20px; color: var(--ink-2); font-size: 13px; }
+.makeup-legend li { display: flex; align-items: center; gap: 6px; transition: opacity 0.15s; }
+.makeup-legend .key-rect { background: var(--part); }
+.makeup.loss li[data-part="gain"] .key-rect { background: repeating-linear-gradient(135deg, var(--part) 0 2px, transparent 2px 4px); }
+.makeup-legend .pct { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.makeup.focus [data-part]:not(.on) { opacity: 0.35; }
+.tile.on { border-color: var(--part); background: color-mix(in srgb, var(--part) 8%, var(--surface)); }
 .tile .value { font-size: 26px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; }
 .tile .note { color: var(--ink-2); font-size: 13px; }
 
@@ -364,6 +390,7 @@ tfoot td { font-weight: 600; border-top: 1px solid var(--axis); border-bottom: 0
 .kind-tile-bar { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
 .kind-tile-bar span { display: block; height: 100%; min-width: 2px; border-radius: 0 2px 2px 0; }
 @media (prefers-reduced-motion: reduce) {
+  .makeup-bar.grow { animation: none; }
   .kind-tile { transition: none; }
   .kind-tile:hover { transform: none; }
 }

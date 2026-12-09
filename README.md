@@ -5,7 +5,8 @@ stocks, NPS, EPF, PPF, fixed deposits, gold, jewellery, cash and anything else y
 
 The **Overview** tab covers the whole portfolio:
 
-- what everything is worth, and your annualised return (XIRR)
+- what everything is worth, split into money you put in, what it has earned and cash, and your
+  annualised return (XIRR)
 - a tile per instrument with its value, gain, XIRR and share, largest first, each opening its tab
 - how you compare with Nifty 50 or a 7% FD on the same cash flows
 - your allocation, and a health check of your habits
@@ -13,7 +14,7 @@ The **Overview** tab covers the whole portfolio:
 
 Each instrument you have added gets **its own tab** (Mutual funds, Stocks & ETFs, NPS, EPF and so on)
 with that instrument's value and return, its holdings, growth against Nifty 50 and a 7% FD, its mix by
-category and provider, a year-by-year table (value, money in and out, interest, gains booked, tax-saving), its
+category and provider, a year-by-year table (value, money in and out, interest, gains booked, tax saving), its
 closed holdings and its transactions. Tabs have their own addresses, such as
 `http://127.0.0.1:5000/#mutual_fund`, so you can bookmark one.
 
@@ -354,7 +355,7 @@ new_regime_from = "FY2023-24"
 
 | Setting | What it changes | Default (no file) |
 |---|---|---|
-| `tax.new_regime_from` | Which years count as new-regime for **Tax-saving**. From that year on, only your employer's NPS contribution counts (80CCD(2)). Before it, 80C and 80CCD(1) count too. Write a year like `"FY2023-24"`, or `"never"`. | `"FY2023-24"`, when the new regime became the default |
+| `tax.new_regime_from` | Which years count as new-regime for **Tax saving**. From that year on, only your employer's NPS contribution counts (80CCD(2)). Before it, 80C and 80CCD(1) count too. Write a year like `"FY2023-24"`, or `"never"`. | `"FY2023-24"`, when the new regime became the default |
 
 `python -m finance status` prints what it read (`Tax regime: new from FY 2023-24 (settings.toml)`).
 If the file has a mistake, `status` and the dashboard name the file and the value to fix.
@@ -382,8 +383,12 @@ If the file has a mistake, `status` and the dashboard name the file and the valu
 
 - **Invested:** what you paid for what you hold now. Units are matched oldest-first (FIFO), as tax
   rules require, and charges count as cost.
-- **Net money in:** money you put in minus money you took out, netted per day. A same-day
-  sell-and-rebuy is not new money, and switches between your own holdings are ignored.
+- **Net money in:** money you put in minus money you took out, netted per day within each instrument
+  type. A same-day sell-and-rebuy is not new money, and switches between your own holdings are
+  ignored. Types aren't netted against each other, so the Overview's money in and out are the sum
+  of the tabs'.
+- **Cash on the Overview:** Invested, XIRR, Lifetime gain and Net money in leave cash out, and are
+  marked * (explained at the bottom of the page). Total value includes it.
 - **XIRR:** the annualised return on your actual cash flows. Cash is left out.
 - **Nifty 50 / FD comparison:** replays your exact deposits and withdrawals, on the same dates, into
   the UTI Nifty 50 Index Fund or a 7% FD.
@@ -392,7 +397,7 @@ If the file has a mistake, `status` and the dashboard name the file and the valu
   - Debt funds bought from April 2023, and FD interest: your slab rate.
   - Gold, jewellery and property: long-term after 24 months; gold ETFs and SGBs after 12 months.
   - EPF, PPF and NPS Tier I: tax-exempt.
-- **Tax-saving:** contributions that qualify for a deduction, before the yearly limits.
+- **Tax saving:** contributions that qualify for a deduction, before the yearly limits.
   - Old regime: ELSS, your EPF share and PPF (80C), your own NPS (80CCD(1)), your employer's NPS (80CCD(2)).
   - New regime: only your employer's NPS contribution (80CCD(2)).
   - Which years are new-regime comes from `new_regime_from` in [settings.toml](#settings-settingstoml).
@@ -416,6 +421,9 @@ These are estimates to guide decisions, not tax advice.
 - The standard files hold transactions only: no PAN, name, date of birth, UAN, PRAN, folio numbers or
   member IDs.
 - The dashboard only accepts connections from your own computer (`127.0.0.1`).
+- With people around, click the eye button at the top. Every amount on every tab turns into ₹•••,
+  including units, prices, chart axes and tooltips; percentages and arrows stay visible. Your browser
+  remembers the choice until you click it again.
 - To fetch prices, the app sends fund codes to mfapi.in and stock symbols to Yahoo Finance, and reads
   the public ibjarates.com page for gold, silver and platinum, sending nothing about you. The page loads its chart library
   from cdnjs.cloudflare.com.

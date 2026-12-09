@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Money Dashboard</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232a78d6'/><path d='M7 22l6-7 5 4 7-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+  <link rel="stylesheet" href="/static/style.css">
+  <script>
+    try { const t = localStorage.getItem('md.theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Money</h1>
+      <p class="sub" id="subtitle">Loading…</p>
+    </div>
+    <div class="actions">
+      <button class="btn" id="refresh" type="button">Refresh prices</button>
+      <button class="btn icon" id="theme" type="button" aria-label="Switch light or dark theme" title="Switch theme">◐</button>
+    </div>
+  </header>
+  <div class="tabs-bar"><nav class="tabs" id="tabs" aria-label="Portfolio sections" hidden></nav></div>
+  <div class="notice-wrap"><p class="notice" id="notice" role="status" hidden></p></div>
+
+  <main id="app" aria-busy="true">
+    <!-- Overview: the whole portfolio -->
+    <div class="page" id="page-overview">
+      <section class="hero-row">
+        <div class="card hero">
+          <div class="label" id="hero-label">Total value</div>
+          <div class="hero-value" id="hero-value">—</div>
+          <div class="delta" id="hero-delta"></div>
+          <div class="hero-meta" id="hero-meta"></div>
+        </div>
+        <div class="tiles" id="tiles"></div>
+      </section>
+
+      <section>
+        <div class="section-head"><h2>Instruments</h2><p class="caption">Open a row, or a tab above, for that instrument's holdings, history and transactions.</p></div>
+        <div class="card flush"><div class="table-wrap" id="instruments"></div></div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <h2>Health check</h2>
+          <form class="prefs" id="prefs" onsubmit="return false">
+            <label>Monthly expenses <span class="input-prefix"><span>₹</span><input type="number" min="0" step="1000" inputmode="numeric" name="monthlyExpense" placeholder="e.g. 60000"></span></label>
+            <label>Target equity <span class="input-suffix"><input type="number" min="0" max="100" step="5" inputmode="numeric" name="targetEquity" placeholder="e.g. 80"><span>%</span></span></label>
+          </form>
+        </div>
+        <ul class="signals" id="signals"></ul>
+      </section>
+
+      <section>
+        <div class="section-head"><h2>Growth</h2><p class="caption">Investments only; bank balances are left out.</p></div>
+        <div class="compare" id="compare"></div>
+        <div class="filter-row range" role="group" aria-label="Time range for the charts below">
+          <button type="button" data-range="12">1Y</button>
+          <button type="button" data-range="36">3Y</button>
+          <button type="button" data-range="0" aria-pressed="true">All</button>
+        </div>
+        <div class="card chart-card">
+          <div class="chart-head">
+            <div>
+              <h3>Value vs. invested</h3>
+              <p class="caption">Weekly. The orange line puts your exact deposits and withdrawals into a Nifty 50 index fund instead.</p>
+            </div>
+            <ul class="legend" id="growth-legend"></ul>
+          </div>
+          <div class="chart-box tall"><canvas id="growth-chart" role="img" aria-label="Portfolio value, amount invested and Nifty 50 comparison over time"></canvas></div>
+          <details class="table-view"><summary>View as table</summary><div class="table-wrap" id="growth-table"></div></details>
+        </div>
+        <div class="card chart-card" id="flows-card">
+          <div class="chart-head">
+            <div>
+              <h3>Money in and out</h3>
+              <p class="caption" id="flows-caption">Per month. Switches and same-day sell-and-rebuys are netted out.</p>
+            </div>
+            <ul class="legend" id="flows-legend"></ul>
+          </div>
+          <div class="chart-box"><canvas id="flows-chart" role="img" aria-label="Money invested and withdrawn per month"></canvas></div>
+          <details class="table-view"><summary>View as table</summary><div class="table-wrap" id="flows-table"></div></details>
+        </div>
+      </section>
+
+      <section class="two-col">
+        <div class="card"><h3>Asset mix</h3><div id="asset-mix"></div></div>
+        <div class="card"><h3>How quickly you can get it</h3><div id="liquidity-mix"></div></div>
+      </section>
+
+      <section>
+        <div class="section-head"><h2 id="tax-title">Tax</h2><p class="caption">Indian rules for sales after 23 Jul 2024: equity LTCG 12.5% over ₹1.25L a year, STCG 20%. Estimates only.</p></div>
+        <div class="tax-grid">
+          <div class="card" id="harvest"></div>
+          <div class="card" id="unrealized"></div>
+        </div>
+        <div class="card flush"><div class="table-wrap" id="tax-table"></div></div>
+      </section>
+    </div>
+
+    <!-- One instrument type; filled in for whichever tab is open -->
+    <div class="page" id="page-kind" hidden>
+      <section class="hero-row">
+        <div class="card hero">
+          <div class="label" id="k-hero-label"></div>
+          <div class="hero-value" id="k-hero-value">—</div>
+          <div class="delta" id="k-hero-delta"></div>
+          <div class="hero-meta" id="k-hero-meta"></div>
+        </div>
+        <div class="tiles" id="k-tiles"></div>
+      </section>
+
+      <section>
+        <div class="section-head"><h2>Holdings</h2><p class="caption" id="k-holdings-caption"></p></div>
+        <div class="card flush"><div class="table-wrap" id="k-holdings"></div></div>
+      </section>
+
+      <section id="k-growth-section">
+        <div class="section-head"><h2>Growth</h2></div>
+        <div class="compare" id="k-compare"></div>
+        <div class="filter-row range" role="group" aria-label="Time range for the charts below">
+          <button type="button" data-range="12">1Y</button>
+          <button type="button" data-range="36">3Y</button>
+          <button type="button" data-range="0" aria-pressed="true">All</button>
+        </div>
+        <div class="card chart-card">
+          <div class="chart-head">
+            <div>
+              <h3 id="k-growth-title">Value vs. invested</h3>
+              <p class="caption" id="k-growth-caption"></p>
+            </div>
+            <ul class="legend" id="k-growth-legend"></ul>
+          </div>
+          <div class="chart-box tall"><canvas id="k-growth-chart" role="img" aria-label="Value and amount invested over time"></canvas></div>
+          <details class="table-view"><summary>View as table</summary><div class="table-wrap" id="k-growth-table"></div></details>
+        </div>
+        <div class="card chart-card" id="k-flows-card">
+          <div class="chart-head">
+            <div>
+              <h3>Money in and out</h3>
+              <p class="caption" id="k-flows-caption"></p>
+            </div>
+            <ul class="legend" id="k-flows-legend"></ul>
+          </div>
+          <div class="chart-box"><canvas id="k-flows-chart" role="img" aria-label="Money put in and taken out per month"></canvas></div>
+          <details class="table-view"><summary>View as table</summary><div class="table-wrap" id="k-flows-table"></div></details>
+        </div>
+      </section>
+
+      <section class="two-col" id="k-mix"></section>
+
+      <section>
+        <div class="section-head"><h2>Year by year</h2><p class="caption">Value on each 31 March; the current year is to date. Money in and out is netted per day, as above.</p></div>
+        <div class="card flush"><div class="table-wrap" id="k-years"></div></div>
+      </section>
+
+      <section id="k-exited-section">
+        <div class="section-head"><h2>Closed holdings</h2><p class="caption">Return is annualised (XIRR) when held over a year, absolute otherwise.</p></div>
+        <div class="card flush"><div class="table-wrap" id="k-exited"></div></div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <h2>Transactions</h2>
+          <input class="search" id="k-txn-search" type="search" placeholder="Filter by name, type or note" aria-label="Filter transactions">
+        </div>
+        <div class="card flush"><div class="table-wrap" id="k-transactions"></div></div>
+        <button class="btn more" id="k-txn-more" type="button">Show more</button>
+      </section>
+    </div>
+  </main>
+
+  <footer class="foot" id="footer"></footer>
+  <div class="tip" id="tip" role="tooltip"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

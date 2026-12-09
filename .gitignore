@@ -1,0 +1,25 @@
+# Personal data never belongs in this repo. It lives in the data folder (default ~/Documents/finance-data).
+# These patterns are a second line of defence; tests/test_privacy.py is the first.
+*.pdf
+*.csv
+*.tsv
+*.xls
+*.xlsx
+*.json
+statements/
+ledger/
+cache/
+finance-data/
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/

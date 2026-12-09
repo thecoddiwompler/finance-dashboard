@@ -279,7 +279,8 @@ section { display: grid; gap: 16px; min-width: 0; scroll-margin-top: 64px; }  /*
 }
 .filter-row button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
 
-.chart-card { display: grid; gap: 16px; }
+/* minmax(0, …): the column may shrink below the canvas, so a chart can follow a narrowing window */
+.chart-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 24px; }
 .chart-head .caption { margin-top: 2px; }
 .chart-box { position: relative; height: 260px; }
@@ -335,7 +336,8 @@ tfoot td { font-weight: 600; border-top: 1px solid var(--axis); border-bottom: 0
 .empty { padding: 20px; color: var(--ink-2); font-size: 14px; }
 
 /* Instrument tiles on the overview: each opens its tab */
-.kind-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; }
+/* Three across: nine instruments make an even 3 × 3. Revisit if the count stops dividing by three. */
+.kind-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .kind-tile {
   display: grid;
   gap: 6px;

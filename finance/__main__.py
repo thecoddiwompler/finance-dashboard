@@ -6,7 +6,8 @@ import threading
 from datetime import date
 
 from . import ledger, tax
-from .config import DATA_DIR_ENV, DEFAULT_DATA_DIR, DataDirError, data_paths
+from .config import (DATA_DIR_ENV, DEFAULT_DATA_DIR, SETTINGS_TEMPLATE, DataDirError, SettingsError, data_paths,
+                     load_settings)
 from .importers import BY_KEY, IMPORTERS, StatementError
 
 DATA_README = """\
@@ -20,6 +21,7 @@ standard/     THE ONLY FILES THE APP READS. One folder per instrument, one CSV p
               After changing anything here, run `python -m finance import`.
 statements/   Your original downloads (CAS PDFs, passbooks, broker exports), kept for reference.
               The app never reads them; convert new ones into standard/ first.
+settings.toml Your settings, such as the first year you filed under the new tax regime. Edit freely.
 ledger/       Written by `python -m finance import`. Don't edit; re-import instead.
 cache/        Downloaded price history. Safe to delete.
 """
@@ -35,6 +37,8 @@ def cmd_init(paths, _args):
             folder.mkdir(parents=True, exist_ok=True)
             if not any(folder.glob("FY*.csv")):  # an empty file with the right header, to fill in
                 (folder / f"{this_year}.csv").write_text(importer.template(part))
+    if not paths.settings.exists():  # never overwrite your choices
+        paths.settings.write_text(SETTINGS_TEMPLATE)
     (paths.root / "README.txt").write_text(DATA_README)
     print(f"Data folder ready: {paths.root}")
     print("Fill in its standard/ folders, then run: python -m finance import")
@@ -74,7 +78,14 @@ def cmd_import(paths, args):
 
 
 def cmd_status(paths, _args):
-    print(f"Data folder: {paths.root}\n")
+    print(f"Data folder: {paths.root}")
+    try:
+        settings = load_settings(paths)
+        since = tax.fy_label(settings.new_regime_from) if settings.new_regime_from is not None else "never"
+        source = paths.settings.name if paths.settings.exists() else "default; run init to create settings.toml"
+        print(f"Tax regime:  new from {since} ({source})\n")
+    except SettingsError as exc:
+        print(f"Tax regime:  ✗ {exc}\n")
     book = ledger.load(paths)
     counts = {source["key"]: source["count"] for source in book.sources}
     for importer in IMPORTERS:

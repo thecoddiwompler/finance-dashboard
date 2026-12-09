@@ -88,11 +88,22 @@ def test_year_by_year_per_type(portfolio):
     epf = next(v for v in portfolio["by_kind"] if v["kind"] == "epf")
     assert [y["fy"] for y in epf["by_fy"]] == ["FY 2026-27", "FY 2025-26"]
     assert epf["by_fy"][1] == {"fy": "FY 2025-26", "end": "2026-03-31", "value": 108000, "money_in": 100000,
-                               "money_out": 0, "income": 8000, "realized": 0, "deductions": 100000}
+                               "money_out": 0, "income": 8000, "realized": 0,
+                               "deductions": 0, "regime": "new"}     # EPF is 80C, which the new regime drops
     stocks = next(v for v in portfolio["by_kind"] if v["kind"] == "stock")
     quiet_year = next(y for y in stocks["by_fy"] if y["fy"] == "FY 2024-25")   # no activity, still listed
     assert quiet_year["value"] == 11000 and quiet_year["money_in"] == 0
     assert stocks["by_fy"][0]["realized"] == 1000
+
+
+def test_tax_saving_follows_the_regime_in_settings(paths, portfolio):
+    assert portfolio["settings"]["new_regime_from"] == "FY 2023-24"     # no settings.toml: the legal default
+    paths.settings.write_text('[tax]\nnew_regime_from = "never"\n')
+    old = analytics.analyze(paths, today=TODAY)
+    epf = next(v for v in old["by_kind"] if v["kind"] == "epf")
+    assert (epf["by_fy"][1]["deductions"], epf["by_fy"][1]["regime"]) == (100000, "old")
+    assert old["tax"]["by_fy"][-1] == {"fy": "FY 2025-26", "equity_lt": 0, "equity_st": 0, "other_lt": 0, "other_st": 0,
+                                       "deductions": 100000, "regime": "old"}
 
 
 def test_stale_after_a_file_changes(paths, write_rows, portfolio):
@@ -112,6 +123,7 @@ def test_cli_init_and_import(tmp_path, capsys):
     assert main(["--data-dir", str(root), "init"]) == 0
     template = root / "standard" / "cash" / f"{this_year}.csv"
     assert template.read_text() == "date,account,balance,note\n"
+    assert 'new_regime_from = "FY2023-24"' in (root / "settings.toml").read_text()
     first_day = f"{this_year[2:6]}-04-01"
     template.write_text(f"date,account,balance,note\n{first_day},Savings,1000,\n")
     assert main(["--data-dir", str(root), "import", "cash"]) == 0

@@ -17,6 +17,10 @@ runs locally only.
 - The server binds to `127.0.0.1` only. Don't add options that expose it to the network.
 - Standard files carry transactions only, never identity: no PAN, name, DOB, UAN, PRAN, folio numbers
   or member IDs.
+- Personal choices that change the numbers go in `<data>/settings.toml`, read by
+  `config.load_settings`. Today that is just `tax.new_regime_from`. Don't hard-code them, and don't
+  put them in browser storage. Add a new setting to `Settings`, `SETTINGS_TEMPLATE` and the README's
+  Settings section together.
 
 ## The standard format (the one input)
 
@@ -44,7 +48,7 @@ scripts to the repo**: convert outside it and keep only the standard files. When
 python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements-dev.txt
 python -m pytest                                          # fast, offline, synthetic data only
 FINANCE_CHECK_DATA=1 python -m pytest tests/test_data_folder.py   # checks the real data folder
-python -m finance init                 # data folder, with an empty current-FY file per empty instrument
+python -m finance init                 # data folder, settings.toml if missing, an empty current-FY file per empty instrument
 python -m finance import [key ...]     # standard/ → ledger/
 python -m finance status               # files per instrument, and whether they changed since import
 python -m finance serve [--port 5000]  # http://127.0.0.1:5000 (macOS AirPlay often holds 5000)
@@ -72,7 +76,9 @@ python -m finance serve [--port 5000]  # http://127.0.0.1:5000 (macOS AirPlay of
   - Balance rows (`balance_units`, NPS `BALANCE`, EPF opening/closing) are checked against running
     totals; disagreements become warnings.
 - `finance/ledger.py`: writes and reads the ledger. It fingerprints the standard files so stale
-  imports show up on the dashboard.
+  imports show up on the dashboard. `load` also runs `carry_switch_costs` across the holdings.
+- `finance/config.py`: data paths, and `settings.toml` (`Settings`, `load_settings`).
+  `analytics.analyze` takes the settings.
 - `finance/analytics.py`: every number on the dashboard.
 - `finance/tax.py`: Indian capital-gains rules. Re-check them after each Budget.
 - `finance/prices.py`: price feeds, cached in the data folder.
@@ -102,6 +108,14 @@ python -m finance serve [--port 5000]  # http://127.0.0.1:5000 (macOS AirPlay of
 - In a `BalanceAccount`, a valuation dated before any entry is an opening balance and counts as money
   in. Later valuations represent growth.
 - NPS charges cancel units (`NPSScheme._charge`). They are not cash paid on top.
+- `switches_carry_cost` (NPS, EPF, PPF): a `SWITCH_OUT` isn't a sale.
+  - It books no `Realized`; it records `moved_out` instead.
+  - `instruments.carry_switch_costs` matches switch-outs to switch-ins of the same type by date, in
+    either order, and sets each switch-in's carried cost (`Instrument.carried`). It repeats until the
+    costs settle, because chains of switches carry cost along.
+  - Mutual fund switches are sales and keep booking gains.
+- Tax-saving: each instrument's `deductions()` names a section (`80C`, `80CCD(1)`, `80CCD(2)`).
+  `tax.allowed` and `tax.regime`, with the settings, decide what each year counts.
 - Yahoo prices are adjusted for splits *and* bonuses, but its event list misses bonuses. So
   `Stock.use_price_feed` infers each trade's factor from its price against that day's adjusted close.
 - Frontend:

@@ -42,3 +42,8 @@ def test_financial_year():
     assert tax.fy_start(date(2026, 3, 31)) == 2025
     assert tax.fy_start(date(2026, 4, 1)) == 2026
     assert tax.fy_label(2026) == "FY 2026-27"
+
+
+def test_new_regime_keeps_only_the_employers_nps_deduction():
+    assert all(tax.allowed(section, "old") for section in ("80C", "80CCD(1)", "80CCD(2)"))
+    assert [s for s in ("80C", "80CCD(1)", "80CCD(2)") if tax.allowed(s, "new")] == ["80CCD(2)"]

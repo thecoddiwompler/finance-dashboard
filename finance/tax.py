@@ -10,6 +10,10 @@ EQUITY_LTCG_EXEMPTION = 125_000          # per financial year, s.112A
 EQUITY_LTCG_RATE = 0.125
 EQUITY_STCG_RATE = 0.20
 
+# The new regime (s.115BAC, the default from FY 2023-24) drops almost every deduction. Of the ones
+# tracked here it keeps only 80CCD(2), your employer's NPS contribution.
+NEW_REGIME_DEDUCTIONS = {"80CCD(2)"}
+
 _LONG_TERM_DAYS = {  # (before Budget 2024, from Budget 2024)
     TaxClass.EQUITY: (365, 365),
     TaxClass.LISTED: (1095, 365),
@@ -33,6 +37,16 @@ def long_term_from(tax_class, bought):
     if tax_class not in _LONG_TERM_DAYS or (tax_class is TaxClass.DEBT and bought >= SPECIFIED_DEBT_FROM):
         return None
     return bought + timedelta(days=_LONG_TERM_DAYS[tax_class][1] + 1)
+
+
+def regime(fy_start_year, new_regime_from):
+    """'new' or 'old' for a financial year, given the first new-regime year (None: never) from settings."""
+    return "new" if new_regime_from is not None and fy_start_year >= new_regime_from else "old"
+
+
+def allowed(section, regime):
+    """Whether a deduction (80C, 80CCD(1), 80CCD(2)) can be claimed under the 'old' or 'new' regime."""
+    return regime == "old" or section in NEW_REGIME_DEDUCTIONS
 
 
 def fy_start(day):

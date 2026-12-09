@@ -4,6 +4,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 
 from . import ledger, prices, tax
+from .config import load_settings
 from .instruments import INSTRUMENT_TYPES, UnitHolding
 from .instruments.mutual_fund import MutualFund
 from .models import AssetClass, Liquidity, TaxClass, TxnType
@@ -40,10 +41,13 @@ def net_daily(instruments):
     return sorted(daily.items())
 
 
-def analyze(paths, today=None):
+def analyze(paths, today=None, settings=None):
     today = today or date.today()
+    settings = settings or load_settings(paths)
     book = ledger.load(paths)
-    base = {"today": today.isoformat(), "data_dir": str(paths.root), "stale": book.stale, "sources": book.sources}
+    base = {"today": today.isoformat(), "data_dir": str(paths.root), "stale": book.stale, "sources": book.sources,
+            "settings": {"file": str(paths.settings), "new_regime_from":
+                         tax.fy_label(settings.new_regime_from) if settings.new_regime_from is not None else None}}
     if not book.instruments:
         return {**base, "empty": True}
 
@@ -117,10 +121,10 @@ def analyze(paths, today=None):
             "category": _group(active, value, lambda i: i.category),
             "liquidity": _group(active, value, lambda i: i.liquidity.value, LIQUIDITY_ORDER),
         },
-        "by_kind": _by_kind(instruments, value, cost, total_value, samples, curves, bench, as_of),
+        "by_kind": _by_kind(instruments, value, cost, total_value, samples, curves, bench, as_of, settings),
         "holdings": _holdings(active, value, cost, as_of, today, total_value),
         "exited": _exited(instruments, value),
-        "tax": _tax(instruments, active, value, cost, realized, as_of, today),
+        "tax": _tax(instruments, active, value, cost, realized, as_of, today, settings),
         "transactions": sorted(
             ({"date": t.date.isoformat(), "name": i.name, "kind": i.kind, "kind_label": i.label, "type": t.type.value,
               "units": t.units, "unit": i.unit, "price": t.price, "amount": t.amount, "note": t.note}
@@ -129,7 +133,7 @@ def analyze(paths, today=None):
     }
 
 
-def _by_kind(instruments, value, cost, total, samples, curves, bench, as_of):
+def _by_kind(instruments, value, cost, total, samples, curves, bench, as_of, settings):
     """One view per instrument type with any history, for its own tab."""
     views = []
     for kind, cls in INSTRUMENT_TYPES.items():
@@ -181,17 +185,29 @@ def _by_kind(instruments, value, cost, total, samples, curves, bench, as_of):
                 "provider": _group(active, value, lambda i: i.provider or "Not recorded"),
                 "liquidity": _group(active, value, lambda i: i.liquidity.value, LIQUIDITY_ORDER),
             },
-            "by_fy": _years(members, external, as_of),
+            "by_fy": _years(members, external, as_of, settings),
         })
     return views
 
 
-def _years(members, external, as_of):
+def _deductions_by_fy(instruments, settings):
+    """{FY start: amount}: what you could deduct each year under that year's regime (settings.toml)."""
+    out = defaultdict(float)
+    for inst in instruments:
+        for day, amount, section in inst.deductions():
+            year = tax.fy_start(day)
+            if tax.allowed(section, tax.regime(year, settings.new_regime_from)):
+                out[year] += amount
+    return out
+
+
+def _years(members, external, as_of, settings):
     """Year-by-year activity for one instrument type: money in and out, income, gains booked,
     deductions, and the value at each year's end (or today, for the year in progress)."""
     first = min((i.first_date for i in members if i.first_date), default=as_of)
-    rows = {y: {"money_in": 0.0, "money_out": 0.0, "income": 0.0, "realized": 0.0, "deductions": 0.0}
+    rows = {y: {"money_in": 0.0, "money_out": 0.0, "income": 0.0, "realized": 0.0}
             for y in range(tax.fy_start(first), tax.fy_start(as_of) + 1)}
+    deductions = _deductions_by_fy(members, settings)
 
     def add(day, column, amount):
         if tax.fy_start(day) in rows:
@@ -205,13 +221,12 @@ def _years(members, external, as_of):
                 add(t.date, "income", t.amount)
         for r in inst.realized:
             add(r.sold, "realized", r.gain)
-        for day, amount, _section in inst.deductions():
-            add(day, "deductions", amount)
     out = []
     for y, row in sorted(rows.items(), reverse=True):
         end = min(date(y + 1, 3, 31), as_of)
         out.append({"fy": tax.fy_label(y), "end": end.isoformat(), "value": round(sum(i.value_on(end) for i in members)),
-                    **{k: round(v) for k, v in row.items()}})
+                    **{k: round(v) for k, v in row.items()},
+                    "deductions": round(deductions[y]), "regime": tax.regime(y, settings.new_regime_from)})
     return out
 
 
@@ -253,7 +268,10 @@ def _exited(instruments, value):
         first, last = inst.first_date, inst.last_date
         rows.append({"name": inst.name, "kind": inst.kind, "kind_label": inst.label, "category": inst.category,
                      "first": first.isoformat(), "last": last.isoformat(), "held_days": (last - first).days,
-                     "invested": _r(inst.invested), "withdrawn": _r(inst.withdrawn + inst.income),
+                     # Money that came out: sales, payouts and switches. Interest credited to a balance
+                     # is already inside the amount that came out, so it isn't added again.
+                     "invested": _r(inst.invested), "withdrawn": _r(sum(a for _, a in inst.flows if a > 0)),
+                     "moved": bool(inst.moved_out),
                      "gain": _r(sum(a for _, a in inst.flows)), "xirr": _r(xirr(inst.flows), 4)})
     return sorted(rows, key=lambda r: r["last"], reverse=True)
 
@@ -346,16 +364,14 @@ def _discipline(monthly, external, today):
     }
 
 
-def _tax(instruments, active, value, cost, realized, as_of, today):
+def _tax(instruments, active, value, cost, realized, as_of, today, settings):
     this_fy = tax.fy_start(today)
-    by_fy = defaultdict(lambda: {"equity_lt": 0.0, "equity_st": 0.0, "other_lt": 0.0, "other_st": 0.0, "deductions": 0.0})
+    by_fy = defaultdict(lambda: {"equity_lt": 0.0, "equity_st": 0.0, "other_lt": 0.0, "other_st": 0.0})
     for r in realized:
         if r.term is not None:
             bucket = "equity" if r.tax_class is TaxClass.EQUITY else "other"
             by_fy[tax.fy_start(r.sold)][f"{bucket}_{r.term.lower()}"] += r.gain
-    for inst in instruments:
-        for day, amount, _section in inst.deductions():
-            by_fy[tax.fy_start(day)]["deductions"] += amount
+    deductions = _deductions_by_fy(instruments, settings)
 
     unrealized = {"equity_lt": 0.0, "equity_st": 0.0, "other": 0.0, "exempt": 0.0}
     upcoming = {"value": 0.0, "gain": 0.0, "next_date": None}
@@ -423,6 +439,8 @@ def _tax(instruments, active, value, cost, realized, as_of, today):
         "upcoming_lt": {"value": round(upcoming["value"]), "gain": round(upcoming["gain"]),
                         "next_date": upcoming["next_date"].isoformat() if upcoming["next_date"] else None},
         "rates": {"ltcg": tax.EQUITY_LTCG_RATE, "stcg": tax.EQUITY_STCG_RATE},
-        "by_fy": [{"fy": tax.fy_label(y), **{k: round(v) for k, v in row.items()}}
-                  for y, row in sorted(by_fy.items(), reverse=True) if any(abs(v) >= 1 for v in row.values())],
+        "by_fy": [{"fy": tax.fy_label(y), **{k: round(v) for k, v in by_fy[y].items()},
+                   "deductions": round(deductions[y]), "regime": tax.regime(y, settings.new_regime_from)}
+                  for y in sorted(set(by_fy) | set(deductions), reverse=True)
+                  if any(abs(v) >= 1 for v in [*by_fy[y].values(), deductions[y]])],
     }

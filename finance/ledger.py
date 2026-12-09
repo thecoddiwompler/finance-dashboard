@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from .importers import IMPORTERS
-from .instruments import from_record
+from .instruments import carry_switch_costs, from_record
 from .models import Record
 
 
@@ -69,4 +69,5 @@ def load(data_paths):
         sources.append({"key": document["importer"], "title": document["title"], "count": len(records),
                         "imported_at": document["imported_at"],
                         "period": document.get("period"), "files": [s["file"] for s in document["sources"]]})
+    carry_switch_costs(instruments)
     return Book(instruments, sources, stale(data_paths))

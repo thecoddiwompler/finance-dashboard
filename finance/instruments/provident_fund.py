@@ -7,6 +7,7 @@ class ProvidentFund(BalanceAccount):
 
     default_asset_class = AssetClass.DEBT
     default_liquidity = Liquidity.LOCKED
+    switches_carry_cost = True   # a transfer between employers or banks moves the account, it isn't a withdrawal
 
     @property
     def tax_class(self):

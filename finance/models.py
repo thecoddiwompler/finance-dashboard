@@ -53,21 +53,24 @@ class Txn:
     price: float | None = None
     ratio: float | None = None       # SPLIT only
     note: str = ""
+    share: str = ""                  # whose contribution, "employee" or "employer" (NPS): decides the deduction
 
     @classmethod
     def from_dict(cls, d):
         def opt(key):
             return float(d[key]) if d.get(key) is not None else None
         return cls(date=date.fromisoformat(d["date"]), type=TxnType(d["type"]), amount=float(d.get("amount") or 0),
-                   units=opt("units"), price=opt("price"), ratio=opt("ratio"), note=d.get("note") or "")
+                   units=opt("units"), price=opt("price"), ratio=opt("ratio"), note=d.get("note") or "",
+                   share=d.get("share") or "")
 
     def to_dict(self):
         out = {"date": self.date.isoformat(), "type": self.type.value, "amount": round(self.amount, 2)}
         for key in ("units", "price", "ratio"):
             if getattr(self, key) is not None:
                 out[key] = getattr(self, key)
-        if self.note:
-            out["note"] = self.note
+        for key in ("note", "share"):
+            if getattr(self, key):
+                out[key] = getattr(self, key)
         return out
 
 

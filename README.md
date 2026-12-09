@@ -207,8 +207,14 @@ from the price history.
 
 `date,type,account,wage_month,employee,employer,pension,epf_wages,eps_wages,note`
 
-One row per passbook entry. `employee` and `employer` are the two EPF shares; `pension` (EPS) is
-shown but not counted, because it pays a pension rather than being money you can withdraw.
+One row per passbook entry. `employee` and `employer` are the two EPF shares.
+
+`pension` (EPS) isn't counted in any value, because it pays a pension rather than being money you
+can withdraw. The EPF tab shows it in its own **Pension (EPS)** section:
+- **Paid in:** what each employer paid into it, closed accounts included. This comes from
+  `CONTRIBUTION` rows, plus a pension figure on an account's first opening balance.
+- **Service:** the distinct `wage_month`s you were paid into it (`Apr-2023` form), counted across
+  employers against the 10 years a monthly pension needs.
 
 | `type` | Meaning |
 |---|---|

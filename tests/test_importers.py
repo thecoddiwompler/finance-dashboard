@@ -200,7 +200,14 @@ def test_epf(paths, write_rows):
         (TxnType.DEPOSIT, 1800, "employee"), (TxnType.DEPOSIT, 550, "employer"), (TxnType.INTEREST, 130, ""),
         (TxnType.SWITCH_OUT, 2480, "")]
     assert [(t.type, t.amount) for t in new_epf.transactions] == [(TxnType.SWITCH_IN, 2480), (TxnType.DEPOSIT, 2400)]
-    assert new_epf.meta == {"pension": 1250} and old_epf.valuations == [] and result.warnings == []
+    # EPS stays with the account it was paid through; a contribution without a wage month uses its date
+    assert old_epf.meta == {"eps": {"paid": 1250, "months": ["2023-04"]}}
+    assert new_epf.meta == {"eps": {"paid": 1250, "months": ["2024-07"]}}
+    assert old_epf.valuations == [] and result.warnings == []
+    write_rows("epf", "FY2025-26", [{"date": "2025-05-01", "type": "CONTRIBUTION", "account": new,
+                                     "wage_month": "04/2025", "employee": "2400", "pension": "1250"}])
+    with pytest.raises(StatementError, match="write it like Apr-2023"):
+        read("epf", paths)
 
 
 def test_epf_opening_balance_and_closing_check(paths, write_rows):

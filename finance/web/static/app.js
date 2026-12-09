@@ -58,6 +58,10 @@ function duration(days) {
   return `${(days / 365.25).toFixed(1)} years`;
 }
 function plural(n, word) { return `${n} ${word}${n === 1 ? '' : 's'}`; }
+// 74 → '6 years 2 months'
+function yearsMonths(n) {
+  return [Math.floor(n / 12) && plural(Math.floor(n / 12), 'year'), n % 12 && plural(n % 12, 'month')].filter(Boolean).join(' ') || '0 months';
+}
 // '4.581 g', '2 pieces', '9,164.557 units'
 function quantity(n, unit) { return `${units(n)} ${unit === 'piece' && n !== 1 ? 'pieces' : unit}`; }
 function units(n) { return state.masked ? MASK : UNITS.format(n); }
@@ -805,6 +809,7 @@ function renderKind(d, v) {
     : [['Accounts', String(v.active_count), 'With a balance now'], ['Share of net worth', pct(v.weight), `${compact(v.value)} of ${compact(d.summary.value)}`]]);
 
   renderKindHoldings(d, v);
+  renderKindPension(v);
 
   $('k-compare').hidden = !returns || v.xirr == null;
   if (returns && v.xirr != null) {
@@ -820,6 +825,41 @@ function renderKind(d, v) {
   renderYears(v);
   renderKindExited(d, v);
   renderKindTransactions(d, v);
+}
+
+// EPS: paid in by your employers and kept out of every value. Ten years of service earn a monthly
+// pension from 58; leave before that and it pays out a lump sum instead. The bar is that road to ten
+// years, one piece per employer (oldest faintest), since service adds up across jobs.
+const EPS_PENSION_MONTHS = 120;
+function renderKindPension(v) {
+  const eps = v.pension;
+  $('k-pension-section').hidden = !eps;
+  if (!eps) return;
+  const left = EPS_PENSION_MONTHS - eps.months;
+  const scale = Math.max(EPS_PENSION_MONTHS, eps.months);
+  const n = eps.accounts.length;
+  const color = (k) => alpha(css('--s1'), 0.4 + (0.6 * (k + 1)) / n);
+  const period = (a) => (a.first ? `${fmtMonth(a.first)} – ${fmtMonth(a.last)}` : '');
+  const stat = (label, value, note) => h('div', null,
+    h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'note' }, note));
+  $('k-pension').replaceChildren(
+    h('div', { class: 'pension-stats' },
+      stat('Paid in', money(eps.paid), eps.first ? `Since ${fmtMonth(eps.first)}` : ''),
+      stat('Service', yearsMonths(eps.months),
+        left > 0 ? `${yearsMonths(left)} more for a monthly pension` : 'Enough for a monthly pension from 58')),
+    h('div', null,
+      h('div', { class: 'service-bar', role: 'img', 'aria-label': `${yearsMonths(eps.months)} of 10 years` },
+        eps.accounts.filter((a) => a.months).map((a) => {
+          const k = eps.accounts.indexOf(a);
+          return hoverable(h('div', { class: 'seg', style: { width: `${(a.months / scale) * 100}%`, background: color(k) } }),
+            a.name, () => [{ color: color(k), value: yearsMonths(a.months), label: period(a) }, { value: money(a.paid), label: 'paid in' }]);
+        }),
+        left > 0 ? h('div', { class: 'rest' }) : null),
+      h('div', { class: 'meter-scale' }, h('span', null, '0'), h('span', null, '10 years'))),
+    h('ul', { class: 'service-legend' }, eps.accounts.map((a, k) => h('li', null,
+      h('span', { class: 'key-rect', style: { background: color(k) } }),
+      h('span', null, a.name, h('span', { class: 'small' }, period(a))),
+      h('span', { class: 'amt' }, money(a.paid))))));
 }
 
 function renderKindCharts(v) {

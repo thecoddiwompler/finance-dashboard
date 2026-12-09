@@ -23,19 +23,12 @@ class ProvidentFund(BalanceAccount):
 class EPF(ProvidentFund):
     """Employees' Provident Fund. Contributions carry a note of "employee" or "employer".
 
-    meta.pension: the pension (EPS) balance from the passbook, shown but not counted: it pays a
-    pension rather than being money you can withdraw.
+    meta.eps: {"paid", "months"}, the pension (EPS) paid in through this account and the wage months
+    it covers. It isn't part of the value: it pays a pension rather than being money you can withdraw.
     """
 
     kind = "epf"
     label = "EPF"
-
-    def note(self, as_of):
-        pension = self.meta.get("pension")
-        if not pension:
-            return super().note(as_of)
-        amount = f"₹{pension / 1e5:.2f}L" if pension >= 1e5 else f"₹{pension:,.0f}"
-        return f"{super().note(as_of)} · pension (EPS) {amount} not included"
 
     def deductions(self):
         return [(t.date, t.amount, "80C") for t in self.transactions

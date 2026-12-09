@@ -72,7 +72,7 @@ function rateText(v, suffix = '') { return v == null ? '—' : h('span', { class
 function returnCell(xirr, earned, invested, days) {
   if (xirr == null && earned == null) return '—';
   if (days >= 365 && xirr != null) return rateText(xirr);
-  return invested ? rateText(earned / invested, ' abs') : '—';
+  return invested ? rateText(earned / invested) : '—';
 }
 
 // ---------- DOM helpers ----------
@@ -96,13 +96,13 @@ function alpha(hex, a) {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
 // columns: { label, render(row), num?, key? (its footer cell), sort?(row) → number or text to sort by }.
-// opts: { foot: {key: content}, rowClass(row) }. A column with `sort` gets a heading button: the first click
+// opts: { foot: {key: content} }. A column with `sort` gets a heading button: the first click
 // puts numbers high to low and text A to Z, the next click reverses it.
 function table(columns, rows, opts = {}) {
   const cell = (tag, col, content) => h(tag, { class: col.num ? 'num' : null }, content);
   const tbody = h('tbody');
   const fill = (list) => tbody.replaceChildren(...list.map((r) =>
-    h('tr', { class: opts.rowClass?.(r) }, columns.map((c) => cell('td', c, c.render(r))))));
+    h('tr', null, columns.map((c) => cell('td', c, c.render(r))))));
   fill(rows);
   const heads = columns.map((c) => {
     if (!c.sort) return cell('th', c, c.label);
@@ -211,7 +211,7 @@ function renderHero(p, v, label, meta) {
   $(`${p}hero-label`).textContent = label;
   $(`${p}hero-value`).textContent = money(v.value);
   const delta = $(`${p}hero-delta`);
-  delta.hidden = v.counts_in_returns === false;  // bank balances have no gain
+  delta.hidden = v.counts_in_returns === false;  // cash has no gain
   delta.className = 'delta';
   delta.replaceChildren(gain(v.unrealized, money), h('span', { class: gainClass(v.unrealized) },
     ` (${pct(Math.abs(v.unrealized_pct ?? 0))}) unrealised ${v.unrealized < -0.5 ? 'loss' : 'gain'}`));
@@ -352,7 +352,7 @@ function legend(el, key, items) {
   return (label) => !hidden.has(label);
 }
 
-// t: { d, value, cost, bench }. Without returns (bank balances) only the value line is drawn.
+// t: { d, value, cost, bench }. Without returns (cash) only the value line is drawn.
 function renderGrowth(p, t, valueLabel, returns = true) {
   const i0 = cutoffIndex(t.d, state.range);
   const labels = t.d.slice(i0);
@@ -524,7 +524,6 @@ function renderOverview(d) {
     ['Net money in', compact(s.net_invested), `${compact(s.money_in)} put in, ${compact(s.money_out)} taken out`],
   ]);
   renderKindTiles(d);
-  renderInstruments(d);
   renderSignals(d);
   renderCompare('', { xirr: s.xirr, value: s.invest_value, gain: s.lifetime_gain }, d.benchmark, d.fd);
   renderGrowth('', d.timeline, 'Investments value');
@@ -539,9 +538,15 @@ function mainClass(k) {
   return k.allocation.asset_class.reduce((top, c) => (c.value > top.value ? c : top), { name: null, value: 0 }).name;
 }
 
+// Largest first, so the tiles read as a ranking of where the money sits
 function renderKindTiles(d) {
-  $('kind-tiles').replaceChildren(...d.by_kind.map((k) => {
+  $('kind-tiles').replaceChildren(...d.by_kind.slice().sort((a, b) => b.value - a.value).map((k) => {
     const color = css(CLASS_COLORS[mainClass(k)] || '--muted');
+    // XIRR, or the plain return under a year (annualising a few months is noise), as in the tables
+    const annualised = daysBetween(k.first_date, d.as_of) >= 365;
+    const ret = k.xirr == null || !k.money_in ? null : h('span', { class: 'kind-tile-xirr' },
+      h('span', { class: 'kind-tile-pct' }, annualised ? 'XIRR ' : 'Return '),
+      rateText(annualised ? k.xirr : k.lifetime_gain / k.money_in));
     return h('a', { class: 'kind-tile', href: `#${k.kind}` },
       h('div', { class: 'kind-tile-head' },
         h('span', { class: 'dot', style: { background: color, boxShadow: `0 0 0 3px ${alpha(color, 0.22)}` }, 'aria-hidden': 'true' }),
@@ -549,36 +554,11 @@ function renderKindTiles(d) {
         h('span', { class: 'kind-tile-weight' }, pct(k.weight))),
       h('div', { class: 'kind-tile-value' }, money(k.value)),
       h('div', { class: 'kind-tile-gain' }, k.counts_in_returns
-        ? [gain(k.unrealized), h('span', { class: 'kind-tile-pct' }, pct(Math.abs(k.unrealized_pct ?? 0)))]
-        : h('span', { class: 'kind-tile-pct' }, 'Cash: no gain or loss')),
+        ? [gain(k.unrealized), h('span', { class: 'kind-tile-pct' }, pct(Math.abs(k.unrealized_pct ?? 0))), ret]
+        : h('span', { class: 'kind-tile-pct' }, 'No gain or loss')),
       h('div', { class: 'kind-tile-bar', 'aria-hidden': 'true' },
         h('span', { style: { width: `${Math.min(100, k.weight)}%`, background: color } })));
   }));
-}
-
-function renderInstruments(d) {
-  const s = d.summary;
-  const counts = (k) => [k.active_count ? plural(k.active_count, 'holding') : 'All closed', k.exited_count ? `${k.exited_count} closed` : null]
-    .filter(Boolean).join(' · ');
-  const weight = (w) => h('span', { class: 'weight' },
-    h('span', { class: 'track', 'aria-hidden': 'true' }, h('span', { style: { width: `${Math.min(100, w)}%` } })), pct(w));
-  const el = table([
-    { key: 'name', label: 'Instrument', sort: (k) => k.label, render: (k) => [h('a', { class: 'row-link', href: `#${k.kind}` }, k.label), h('span', { class: 'small' }, counts(k))] },
-    { key: 'value', label: 'Value', num: true, sort: (k) => k.value, render: (k) => money(k.value) },
-    { key: 'cost', label: 'Invested', num: true, sort: (k) => k.cost, render: (k) => (k.counts_in_returns ? money(k.cost) : '—') },
-    { key: 'gain', label: 'Gain', num: true, sort: (k) => (k.counts_in_returns ? k.unrealized : null), render: (k) => (k.counts_in_returns ? gainCell(k.unrealized, k.unrealized_pct) : '—') },
-    { key: 'xirr', label: 'Return', num: true, sort: (k) => k.xirr, render: (k) => returnCell(k.xirr, k.lifetime_gain, k.money_in, daysBetween(k.first_date, d.as_of)) },
-    { key: 'weight', label: 'Weight', num: true, sort: (k) => k.weight, render: (k) => weight(k.weight) },
-  ], d.by_kind, {
-    rowClass: () => 'link-row',
-    foot: { name: 'Total', value: money(s.value), cost: money(s.cost), gain: gain(s.unrealized, money), xirr: rateText(s.xirr), weight: '100%' },
-  });
-  // The whole row opens the tab; the link inside keeps it reachable by keyboard.
-  el.addEventListener('click', (e) => {
-    const row = e.target.closest('tbody tr');
-    if (row && !e.target.closest('a')) row.querySelector('a').click();
-  });
-  $('instruments').replaceChildren(el);
 }
 
 // ---------- Health signals ----------
@@ -620,19 +600,19 @@ function healthSignals(d, prefs) {
   });
 
   const expense = Number(prefs.monthlyExpense) || 0;
-  const missingCash = s.has_cash ? '' : ' Add bank balances in standard/cash to count them too.';
+  const missingCash = s.has_cash ? '' : ' Add your cash in standard/cash to count it too.';
   if (!expense) {
     out.push({
       status: 'info',
       title: `${compact(s.liquid_value)} you can get within days`,
-      detail: `Bank balances, liquid funds and FDs. Enter your monthly expenses above to see how many months that covers.${missingCash}`,
+      detail: `Cash, liquid funds and FDs. Enter your monthly expenses above to see how many months that covers.${missingCash}`,
     });
   } else {
     const months = s.liquid_value / expense;
     out.push({
       status: months >= 6 ? 'good' : months >= 3 ? 'warning' : 'serious',
       title: `Emergency reserve covers ${months.toFixed(1)} months`,
-      detail: `${compact(s.liquid_value)} in bank balances, liquid funds and FDs against ${money(expense)} a month.`
+      detail: `${compact(s.liquid_value)} in cash, liquid funds and FDs against ${money(expense)} a month.`
         + (months < 6 ? ` Add ${compact(6 * expense - s.liquid_value)} to reach six months.` : '') + missingCash,
     });
   }
@@ -683,7 +663,7 @@ function healthSignals(d, prefs) {
     out.push({
       status: 'info',
       title: `${compact(tax.harvestable)} of tax-free gains left this year`,
-      detail: `Book it before ${fmtDate(tax.fy_end)} (${tax.days_left} days) by selling and rebuying. That saves about ${compact(tax.tax_saving)} of future tax. The plan is in the Tax section below.`,
+      detail: `Book it before ${fmtDate(tax.fy_end)} (${tax.days_left} days) by selling and rebuying. That saves about ${compact(tax.tax_saving)} of future tax.`,
     });
   } else if (tax.remaining === 0) {
     out.push({ status: 'good', title: `Tax-free LTCG limit used for ${tax.fy}`, detail: 'You have booked the full ₹1.25L of long-term gains this year.' });
@@ -708,42 +688,22 @@ function renderTax(d) {
   const t = d.tax;
   $('tax-title').textContent = `Tax · ${t.fy}`;
   const used = Math.min(t.exemption, Math.max(0, t.ltcg_realized));
-  const harvest = [
-    h('h3', null, `Tax-free long-term gains left in ${t.fy}`),
-    h('div', { class: 'big' }, money(t.remaining)),
+  $('harvest').replaceChildren(
+    h('div', { class: 'harvest-head' }, h('h3', null, `Tax-free long-term gains left in ${t.fy}`), h('div', { class: 'big' }, money(t.remaining))),
     h('div', { class: 'meter', role: 'img', 'aria-label': `${money(used)} of ${money(t.exemption)} used` }, h('div', { style: { width: `${(used / t.exemption) * 100}%` } })),
-    h('div', { class: 'meter-scale' }, h('span', null, `${money(used)} booked so far`), h('span', null, `${money(t.exemption)} limit`)),
-  ];
-  if (t.plan.length) {
-    harvest.push(h('div', { class: 'plan' },
-      h('p', null, 'To use it, sell and buy back the same day:'),
-      t.plan.map((p) => h('p', null, h('strong', null, `${UNITS.format(p.units)} units of ${p.name}`), ` (about ${money(p.amount)}), booking ${money(p.gain)} of gains`)),
-      h('p', null, `That books gains at 0% tax and resets your cost higher, which saves about ${money(t.tax_saving)} of tax when you eventually sell. ${t.days_left} days left, until ${fmtDate(t.fy_end)}.`)));
-    harvest.push(h('p', { class: 'fineprint' }, 'Units are sold oldest-first (FIFO), and all of these are over a year old. Check the exit load, and rebuy only after the sale is processed. An estimate, not tax advice.'));
-  } else {
-    harvest.push(h('p', { class: 'fineprint' }, t.remaining ? 'No long-term equity gains to book right now.' : 'The exemption is fully used for this financial year.'));
-  }
-  $('harvest').replaceChildren(...harvest);
+    h('div', { class: 'meter-scale' }, h('span', null, `${money(used)} booked so far`), h('span', null, `${money(t.exemption)} limit`)));
 
   const u = t.unrealized;
-  const rows = [
+  const stats = [
     ['Equity, long-term', gain(u.equity_lt, money)],
-    ['Equity, short-term (20% if sold)', gain(u.equity_st, money)],
-    ['Debt, gold and other assets', gain(u.other, money)],
-  ];
-  if (u.exempt) rows.push(['Tax-free (EPF, PPF, NPS Tier I)', gain(u.exempt, money)]);
-  if (t.upcoming_lt.value) rows.push([`Equity turning long-term by ${fmtDate(t.upcoming_lt.next_date)} or within 60 days`, money(t.upcoming_lt.value)]);
+    ['Equity, short-term', gain(u.equity_st, money)],
+    ['Debt, gold and others', gain(u.other, money)],
+    u.exempt && ['Tax-free (EPF, PPF, NPS)', gain(u.exempt, money)],
+    t.upcoming_lt.value && ['Turning long-term within 60 days', money(t.upcoming_lt.value)],
+  ].filter(Boolean);
   $('unrealized').replaceChildren(
     h('h3', null, 'Gains on paper'),
-    h('dl', { class: 'kv' }, rows.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
-    h('p', { class: 'fineprint' }, 'Debt fund units bought after 1 Apr 2023 and FD interest are taxed at your slab rate however long you hold them.'));
-
-  // Each year's regime comes from settings.toml in the data folder; analytics applies it.
-  const since = d.settings.new_regime_from;
-  $('regime-note').textContent = 'Tax-saving is what you put in that qualifies for a deduction, before the yearly limits '
-    + '(₹1.5L across 80C and 80CCD(1), plus ₹50K more for your own NPS). In a new-regime year only your employer’s NPS '
-    + `contribution, 80CCD(2), counts. ${since ? `New regime from ${since}` : 'Old regime every year'}, `
-    + `as new_regime_from in ${d.settings.file} says.`;
+    h('dl', { class: 'stats' }, stats.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))));
 
   const dash = (v) => (v ? gain(v, money) : '—');
   $('tax-table').replaceChildren(table([
@@ -817,17 +777,21 @@ function renderKindHoldings(d, v) {
     { key: 'value', label: 'Value', num: true, sort: sortBy((r) => r.value), render: (r) => withSmall(money(r.value), valueDetail(r)) },
     v.counts_in_returns && { key: 'cost', label: 'Invested', num: true, sort: sortBy((r) => r.cost), render: (r) => withSmall(money(r.cost), r.avg_cost != null ? `avg ₹${PRICE.format(r.avg_cost)}` : null) },
     v.counts_in_returns && { key: 'gain', label: 'Gain', num: true, sort: sortBy((r) => r.gain), render: (r) => gainCell(r.gain, r.gain_pct) },
-    has('xirr') && { key: 'xirr', label: 'Return', num: true, sort: sortBy((r) => r.xirr), render: (r) => (r.xirr == null ? '—' : returnCell(r.xirr, r.gain, r.cost, daysBetween(r.since, d.as_of))) },
-    many && { key: 'share', label: `Share of ${v.label}`, num: true, sort: (r) => r.value, render: (r) => pct(share(r)) },
-    has('lt_share') && { key: 'lt', label: 'Long-term', num: true, sort: sortBy((r) => r.lt_share), render: (r) => (r.lt_share == null ? '—' : pct(r.lt_share, 0)) },
+    has('xirr') && { key: 'xirr', label: 'Return*', num: true, sort: sortBy((r) => r.xirr), render: (r) => (r.xirr == null ? '—' : returnCell(r.xirr, r.gain, r.cost, daysBetween(r.since, d.as_of))) },
+    many && { key: 'share', label: 'Share', num: true, sort: (r) => r.value, render: (r) => pct(share(r)) },
+    has('lt_share') && {
+      key: 'lt', label: 'Long-term gain', num: true, sort: sortBy((r) => r.lt_gain),
+      render: (r) => (r.lt_share == null ? '—' : withSmall(r.lt_gain == null ? '—' : gain(r.lt_gain, money), `${pct(r.lt_share, 0)} of units`)),
+    },
     { key: 'since', label: 'Since', sort: sortBy((r) => r.since), render: (r) => fmtMonth(r.since) },
   ].filter(Boolean);
   const foot = many ? {
     name: 'Total', value: money(v.value), cost: money(v.cost), gain: gain(v.unrealized, money),
     xirr: returnCell(v.xirr, v.lifetime_gain, v.money_in, daysBetween(v.first_date, d.as_of)), share: '100%',
+    lt: has('lt_gain') ? gain(rows.reduce((a, r) => a + (r.lt_gain ?? 0), 0), money) : null,
   } : null;
   $('k-holdings').replaceChildren(rows.length ? table(cols, rows, { foot }) : h('p', { class: 'empty' }, `You hold no ${v.label} now. Closed holdings and past transactions are below.`));
-  $('k-holdings-caption').textContent = has('lt_share') ? 'Long-term = share of units you could sell today at the lower long-term tax rate.' : '';
+  $('k-holdings-note').hidden = !rows.length || !has('xirr');   // the note explains the Return* column
 }
 
 function renderYears(v) {
@@ -858,7 +822,7 @@ function renderKindExited(d, v) {
     { label: 'Invested', num: true, sort: sortBy((r) => r.invested), render: (r) => money(r.invested) },
     { label: 'Got back', num: true, sort: sortBy((r) => r.withdrawn), render: (r) => withSmall(money(r.withdrawn), r.moved ? 'Moved, not sold' : null) },
     { label: 'Gain', num: true, sort: sortBy((r) => r.gain), render: (r) => withSmall(gain(r.gain, money), r.moved ? 'Carried over, not booked' : null) },
-    { label: 'Return', num: true, sort: sortBy((r) => r.xirr), render: (r) => returnCell(r.xirr, r.gain, r.invested, r.held_days) },
+    { label: 'Return*', num: true, sort: sortBy((r) => r.xirr), render: (r) => returnCell(r.xirr, r.gain, r.invested, r.held_days) },
   ], rows));
 }
 
@@ -899,17 +863,6 @@ function renderKindTransactions(d, v) {
   $('k-txn-more').textContent = `Show more (${rows.length - state.txnLimit} left)`;
 }
 
-// ---------- Footer ----------
-function renderFooter(d) {
-  const lines = d.sources.map((s) => `${s.title}: ${s.files.join(', ')}`
-    + `${s.period ? ` (${fmtDate(s.period[0])} – ${fmtDate(s.period[1])})` : ''}, imported ${fmtDate(s.imported_at.slice(0, 10))}.`);
-  lines.push(`Data folder: ${d.data_dir}`);
-  lines.push('Prices: mfapi.in (AMFI) for mutual funds, Yahoo Finance for stocks and ETFs, IBJA for gold, silver and platinum (without GST and making charges). The Nifty 50 comparison uses the UTI Nifty 50 Index Fund (Direct) NAV.');
-  if (d.missing_kinds?.length) lines.push(`Not added yet: ${d.missing_kinds.join(', ')}.`);
-  lines.push('Figures are estimates, not tax advice.');
-  $('footer').replaceChildren(...lines.map((l) => h('p', null, l)));
-}
-
 // ---------- Orchestration ----------
 function render() {
   const d = state.data;
@@ -919,7 +872,6 @@ function render() {
     return;
   }
   renderSubtitle(d);
-  renderFooter(d);
   route();
 }
 

@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 A personal finance dashboard. It reads standard CSV files for mutual funds, stocks, NPS, EPF, PPF,
-FDs, gold, jewellery, bank balances and other assets, and serves a dashboard of financial-health metrics. It
+FDs, gold, jewellery, cash and other assets, and serves a dashboard of financial-health metrics. It
 runs locally only.
 
 ## Privacy rules (these come first)

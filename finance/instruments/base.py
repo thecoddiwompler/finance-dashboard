@@ -26,7 +26,7 @@ class Instrument(ABC):
     label: ClassVar[str]                           # plural, for grouping: "Mutual funds"
     default_asset_class: ClassVar[AssetClass] = AssetClass.OTHER
     default_liquidity: ClassVar[Liquidity] = Liquidity.MARKET
-    counts_in_returns: ClassVar[bool] = True       # False for bank balances: cash, not an investment
+    counts_in_returns: ClassVar[bool] = True       # False for cash: it isn't an investment
     unit: ClassVar[str] = "units"                  # what a UnitHolding's units count: "g" for gold
     # True where a switch isn't a sale (NPS scheme changes, EPF transfers): it books no gain and its cost
     # moves into the receiving holding (carry_switch_costs). A mutual fund switch is a sale, so False.

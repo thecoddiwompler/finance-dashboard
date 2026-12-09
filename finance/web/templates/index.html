@@ -38,28 +38,12 @@
       </section>
 
       <section>
-        <div class="section-head"><h2>Where your money is</h2><p class="caption">The dot shows each instrument's main asset class, coloured as in the asset mix. Click one to open it.</p></div>
+        <div class="section-head"><h2>Assets</h2></div>
         <div class="kind-tiles" id="kind-tiles"></div>
       </section>
 
       <section>
-        <div class="section-head"><h2>Instruments</h2><p class="caption">Click a column heading to sort, or a row to open that instrument.</p></div>
-        <div class="card flush"><div class="table-wrap" id="instruments"></div></div>
-      </section>
-
-      <section>
-        <div class="section-head">
-          <h2>Health check</h2>
-          <form class="prefs" id="prefs" onsubmit="return false">
-            <label>Monthly expenses <span class="input-prefix"><span>₹</span><input type="number" min="0" step="1000" inputmode="numeric" name="monthlyExpense" placeholder="e.g. 60000"></span></label>
-            <label>Target equity <span class="input-suffix"><input type="number" min="0" max="100" step="5" inputmode="numeric" name="targetEquity" placeholder="e.g. 80"><span>%</span></span></label>
-          </form>
-        </div>
-        <ul class="signals" id="signals"></ul>
-      </section>
-
-      <section>
-        <div class="section-head"><h2>Growth</h2><p class="caption">Investments only; bank balances are left out.</p></div>
+        <div class="section-head"><h2>Growth</h2><p class="caption">Investments only; cash is left out.</p></div>
         <div class="compare" id="compare"></div>
         <div class="filter-row range" role="group" aria-label="Time range for the charts below">
           <button type="button" data-range="12">1Y</button>
@@ -96,13 +80,21 @@
       </section>
 
       <section>
-        <div class="section-head"><h2 id="tax-title">Tax</h2><p class="caption">Indian rules for sales after 23 Jul 2024: equity LTCG 12.5% over ₹1.25L a year, STCG 20%. Estimates only.</p></div>
-        <div class="tax-grid">
-          <div class="card" id="harvest"></div>
-          <div class="card" id="unrealized"></div>
+        <div class="section-head">
+          <h2>Health check</h2>
+          <form class="prefs" id="prefs" onsubmit="return false">
+            <label>Monthly expenses <span class="input-prefix"><span>₹</span><input type="number" min="0" step="1000" inputmode="numeric" name="monthlyExpense" placeholder="e.g. 60000"></span></label>
+            <label>Target equity <span class="input-suffix"><input type="number" min="0" max="100" step="5" inputmode="numeric" name="targetEquity" placeholder="e.g. 80"><span>%</span></span></label>
+          </form>
         </div>
+        <ul class="signals" id="signals"></ul>
+      </section>
+
+      <section>
+        <div class="section-head"><h2 id="tax-title">Tax</h2><p class="caption">Indian rules for sales after 23 Jul 2024: equity LTCG 12.5% over ₹1.25L a year, STCG 20%. Estimates only.</p></div>
+        <div class="card" id="harvest"></div>
+        <div class="card" id="unrealized"></div>
         <div class="card flush"><div class="table-wrap" id="tax-table"></div></div>
-        <p class="fineprint" id="regime-note"></p>
       </section>
     </div>
 
@@ -119,7 +111,7 @@
       </section>
 
       <section>
-        <div class="section-head"><h2>Holdings</h2><p class="caption" id="k-holdings-caption"></p></div>
+        <div class="section-head"><h2>Holdings</h2><p class="caption" id="k-holdings-note">*Return: XIRR if held over a year, absolute gain % if under a year.</p></div>
         <div class="card flush"><div class="table-wrap" id="k-holdings"></div></div>
       </section>
 
@@ -163,7 +155,7 @@
       </section>
 
       <section id="k-exited-section">
-        <div class="section-head"><h2>Closed holdings</h2><p class="caption">Return is annualised (XIRR) when held over a year, absolute otherwise. A switch between NPS schemes or an EPF transfer isn't a sale: its gain moves with the money and stays on paper.</p></div>
+        <div class="section-head"><h2>Closed holdings</h2><p class="caption">*Return: XIRR if held over a year, absolute gain % if under a year. A switch between NPS schemes or an EPF transfer isn't a sale: its gain moves with the money and stays on paper.</p></div>
         <div class="card flush"><div class="table-wrap" id="k-exited"></div></div>
       </section>
 
@@ -181,7 +173,6 @@
     </div>
   </main>
 
-  <footer class="foot" id="footer"></footer>
   <div class="tip" id="tip" role="tooltip"></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>

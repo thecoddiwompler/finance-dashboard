@@ -44,6 +44,7 @@ def test_summary(portfolio):
     # AAA 200 × 200 + BBB 10 × 250 + EPF 108,000 + cash 200,000
     assert s["value"] == pytest.approx(40000 + 2500 + 108000 + 200000)
     assert s["invest_value"] == pytest.approx(40000 + 2500 + 108000)   # cash isn't an investment
+    assert s["invest_cost"] == pytest.approx(10000 + 15000 + 2000 + 100000)
     assert s["liquid_value"] == pytest.approx(200000)                   # EPF is locked
     assert portfolio["as_of"] == "2026-12-07"
     assert [k["kind"] for k in portfolio["kinds"]] == ["stock", "epf", "cash"]
@@ -53,6 +54,20 @@ def test_same_day_sell_and_rebuy_is_not_new_money(portfolio):
     s = portfolio["summary"]
     assert s["money_in"] == pytest.approx(10000 + 15000 + 1000 + 100000)  # BBB's 2,000 round trip nets to zero
     assert s["money_out"] == 0
+
+
+def test_types_are_not_netted_against_each_other(paths, write_rows):
+    # A stock sold on the day an EPF contribution lands is money out and money in, not a move
+    write_rows("stocks", "FY2024-25", [stock("2024-05-02", "BUY", "AAA", "10", "100"),
+                                       stock("2025-03-03", "SELL", "AAA", "10", "120")])
+    write_rows("epf", "FY2024-25", [
+        {"date": "2025-03-03", "type": "CONTRIBUTION", "account": "Employer", "employee": "1000", "employer": "0"}])
+    import_all(paths, "stocks", "epf")
+    result = analytics.analyze(paths, today=TODAY)
+    s = result["summary"]
+    assert (s["money_in"], s["money_out"]) == (1000 + 1000, 1200)
+    assert s["money_in"] == sum(v["money_in"] for v in result["by_kind"])
+    assert s["money_out"] == sum(v["money_out"] for v in result["by_kind"])
 
 
 def test_harvest_plan_uses_long_term_lots_only(portfolio):

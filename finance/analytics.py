@@ -32,13 +32,15 @@ def price_feeds(instruments):
 
 
 def net_daily(instruments):
-    """Investment cash flows netted per day, so a same-day sell-and-rebuy (tax harvesting, moving
-    between AMCs) isn't counted as new money in and out. XIRR is unaffected by this."""
+    """Investment cash flows netted per day within each instrument type, so a same-day sell-and-rebuy
+    (tax harvesting, moving between AMCs) isn't counted as new money in and out. Types aren't netted
+    against each other, so the portfolio's money in and out are the sum of its tabs'. XIRR is
+    unaffected by this."""
     daily = defaultdict(float)
     for inst in instruments:
         for day, amount in inst.external:
-            daily[day] += amount
-    return sorted(daily.items())
+            daily[day, inst.kind] += amount
+    return sorted((day, amount) for (day, _), amount in daily.items())
 
 
 def analyze(paths, today=None, settings=None):
@@ -65,6 +67,7 @@ def analyze(paths, today=None, settings=None):
     total_value, total_cost = sum(value.values()), sum(cost.values())
     investing = [i for i in instruments if i.counts_in_returns]
     invest_value = sum(value[i] for i in active if i.counts_in_returns)
+    invest_cost = sum(cost[i] for i in active if i.counts_in_returns)
     external = net_daily(investing)
     money_in = sum(-a for _, a in external if a < 0)
     money_out = sum(a for _, a in external if a > 0)
@@ -92,7 +95,7 @@ def analyze(paths, today=None, settings=None):
         "summary": {
             "value": _r(total_value), "cost": _r(total_cost), "unrealized": _r(total_value - total_cost),
             "unrealized_pct": _r((total_value - total_cost) / total_cost * 100 if total_cost else None),
-            "invest_value": _r(invest_value),
+            "invest_value": _r(invest_value), "invest_cost": _r(invest_cost),
             "realized": _r(sum(r.gain for r in realized)),
             "income": _r(sum(i.income for i in instruments)), "fees": _r(sum(i.fees for i in instruments)),
             "money_in": _r(money_in), "money_out": _r(money_out), "net_invested": _r(money_in - money_out),

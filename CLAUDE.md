@@ -101,8 +101,9 @@ python -m finance serve [--port 5000]  # http://127.0.0.1:5000 (macOS AirPlay of
 - `Txn.amount` is always positive; `type` gives the direction. For cash flows, negative means money you
   put in.
 - `Instrument.external` holds flows that cross the portfolio boundary, so switches and transfers are
-  excluded. `analytics.net_daily` nets them per day, so a same-day sell-and-rebuy (tax harvesting)
-  doesn't count as new money.
+  excluded. `analytics.net_daily` nets them per day within each type, so a same-day sell-and-rebuy
+  (tax harvesting) doesn't count as new money. Types aren't netted against each other, so the
+  portfolio's money in and out are the sum of the tabs'.
 - `Cash` counts towards net worth and liquidity, but not towards returns, XIRR or the growth timeline
   (`counts_in_returns = False`).
 - In a `BalanceAccount`, a valuation dated before any entry is an opening balance and counts as money
@@ -114,7 +115,7 @@ python -m finance serve [--port 5000]  # http://127.0.0.1:5000 (macOS AirPlay of
     either order, and sets each switch-in's carried cost (`Instrument.carried`). It repeats until the
     costs settle, because chains of switches carry cost along.
   - Mutual fund switches are sales and keep booking gains.
-- Tax-saving: each instrument's `deductions()` names a section (`80C`, `80CCD(1)`, `80CCD(2)`).
+- Tax saving: each instrument's `deductions()` names a section (`80C`, `80CCD(1)`, `80CCD(2)`).
   `tax.allowed` and `tax.regime`, with the settings, decide what each year counts.
 - Yahoo prices are adjusted for splits *and* bonuses, but its event list misses bonuses. So
   `Stock.use_price_feed` infers each trade's factor from its price against that day's adjusted close.

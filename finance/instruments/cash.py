@@ -7,7 +7,7 @@ class Cash(BalanceAccount):
     emergency reserve, but not towards investment returns."""
 
     kind = "cash"
-    label = "Bank balances"
+    label = "Cash"
     default_asset_class = AssetClass.CASH
     default_liquidity = Liquidity.LIQUID
     counts_in_returns = False

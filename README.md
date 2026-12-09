@@ -1,12 +1,12 @@
 # Money dashboard
 
 A private dashboard for all your investments, running on your own computer. It covers mutual funds,
-stocks, NPS, EPF, PPF, fixed deposits, gold, jewellery, bank balances and anything else you own.
+stocks, NPS, EPF, PPF, fixed deposits, gold, jewellery, cash and anything else you own.
 
 The **Overview** tab covers the whole portfolio:
 
 - what everything is worth, and your annualised return (XIRR)
-- each instrument's value, gain, return and weight, side by side
+- a tile per instrument with its value, gain, XIRR and share, largest first, each opening its tab
 - how you compare with Nifty 50 or a 7% FD on the same cash flows
 - your allocation, and a health check of your habits
 - capital gains for each financial year, and the tax-free long-term gains you can still book this year
@@ -325,10 +325,11 @@ date,type,item,units,price,note
 2026-12-01,PRICE,Watch,,210000,resale quote
 ```
 
-### Bank balances: `standard/cash/`
+### Cash: `standard/cash/`
 
-`date,account,balance,note`. Add a row whenever you want to update a balance. These count towards
-your total and emergency reserve, but not towards investment returns.
+`date,account,balance,note`: the balance of each bank or savings account. Add a row whenever you
+want to update one. Cash counts towards your total and emergency reserve, but not towards
+investment returns.
 
 ### Other assets: `standard/other/`
 
@@ -383,7 +384,7 @@ If the file has a mistake, `status` and the dashboard name the file and the valu
   rules require, and charges count as cost.
 - **Net money in:** money you put in minus money you took out, netted per day. A same-day
   sell-and-rebuy is not new money, and switches between your own holdings are ignored.
-- **XIRR:** the annualised return on your actual cash flows. Bank balances are left out.
+- **XIRR:** the annualised return on your actual cash flows. Cash is left out.
 - **Nifty 50 / FD comparison:** replays your exact deposits and withdrawals, on the same dates, into
   the UTI Nifty 50 Index Fund or a 7% FD.
 - **Tax:** the rules for sales from 23 Jul 2024; the constants are in `finance/tax.py`.

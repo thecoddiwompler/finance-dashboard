@@ -249,13 +249,18 @@ def _holdings(active, value, cost, as_of, today, total):
                "gain": _r(v - c), "gain_pct": _r((v - c) / c * 100 if c else None),
                "xirr": _r(xirr(inst.flows + [(as_of, v)]), 4) if inst.counts_in_returns else None,
                "weight": _r(v / total * 100 if total else 0), "since": inst.first_date.isoformat(),
-               "units": None, "price": None, "avg_cost": None, "lt_share": None, "note": inst.note(as_of)}
+               "units": None, "price": None, "avg_cost": None, "lt_share": None, "lt_gain": None,
+               "note": inst.note(as_of)}
         if isinstance(inst, UnitHolding):
             units = inst.units
             row.update(units=_r(units, 3), unit=inst.unit, price=_r(inst.price_on(as_of), 4), avg_cost=_r(c / units, 4))
             if inst.tax_class is not TaxClass.EXEMPT:
-                long_term = sum(l.units for l in inst.lots if tax.term(inst.tax_class, l.date, today) == "LT")
-                row["lt_share"] = _r(long_term / units * 100)
+                # The lots you could sell today at the long-term rate: their share of the units, and their gain
+                long_term = [l for l in inst.lots if tax.term(inst.tax_class, l.date, today) == "LT"]
+                row["lt_share"] = _r(sum(l.units for l in long_term) / units * 100)
+                price = inst.price_on(as_of)
+                if price is not None:
+                    row["lt_gain"] = _r(sum(l.units * price - l.cost for l in long_term))
         rows.append(row)
     return sorted(rows, key=lambda r: (KIND_ORDER.index(r["kind"]), -r["value"]))
 

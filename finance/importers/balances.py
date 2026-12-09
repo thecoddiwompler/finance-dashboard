@@ -89,10 +89,11 @@ class PpfImporter(CsvImporter):
 
 
 class CashImporter(CsvImporter):
-    """standard/cash/FY….csv: bank and savings balances. Add a row whenever you want to update one."""
+    """standard/cash/FY….csv: cash, as the balance of each bank or savings account. Add a row whenever
+    you want to update one."""
 
     key = "cash"
-    title = "Bank balances"
+    title = "Cash"
     columns = ("date", "account", "balance", "note")
 
     def build(self, rows, warnings):

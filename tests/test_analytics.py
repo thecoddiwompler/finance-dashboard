@@ -67,6 +67,9 @@ def test_harvest_plan_uses_long_term_lots_only(portfolio):
 
 def test_holdings_grouped_in_type_order(portfolio):
     assert [h["kind"] for h in portfolio["holdings"]] == ["stock", "stock", "epf", "cash"]
+    aaa = portfolio["holdings"][0]   # 100 units from 2023 are long-term, the 100 from 2026 aren't; price 200
+    assert (aaa["lt_share"], aaa["lt_gain"]) == (50, 100 * 200 - 10000)
+    assert portfolio["holdings"][2]["lt_gain"] is None                 # EPF is tax-exempt: no long-term
     cash = portfolio["holdings"][-1]
     assert cash["xirr"] is None and cash["note"] == "Balance on 1 Dec 2026"
 
@@ -109,7 +112,7 @@ def test_tax_saving_follows_the_regime_in_settings(paths, portfolio):
 def test_stale_after_a_file_changes(paths, write_rows, portfolio):
     assert ledger.stale(paths) == []
     write_rows("cash", "FY2026-27", [{"date": "2026-12-01", "account": "Savings", "balance": "2500000"}])
-    assert ledger.stale(paths) == ["Bank balances"]
+    assert ledger.stale(paths) == ["Cash"]
 
 
 def test_empty_data_folder(paths):
@@ -127,7 +130,7 @@ def test_cli_init_and_import(tmp_path, capsys):
     first_day = f"{this_year[2:6]}-04-01"
     template.write_text(f"date,account,balance,note\n{first_day},Savings,1000,\n")
     assert main(["--data-dir", str(root), "import", "cash"]) == 0
-    assert "Bank balances: 1 holding(s)" in capsys.readouterr().out
+    assert "Cash: 1 holding(s)" in capsys.readouterr().out
     (root / "standard" / "cash" / "cash.csv").write_text("date,account,balance,note\n")
     assert main(["--data-dir", str(root), "import", "cash"]) == 1   # not named by financial year
     assert "named by financial year" in capsys.readouterr().out

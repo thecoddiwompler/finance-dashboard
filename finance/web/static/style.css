@@ -85,7 +85,7 @@ h2 { font-size: 18px; }
 h3 { font-size: 15px; }
 p { margin: 0; }
 
-.top, main, .foot {
+.top, main {
   max-width: 1200px;
   margin: 0 auto;
   padding-left: 24px;
@@ -318,6 +318,8 @@ section { display: grid; gap: 16px; min-width: 0; scroll-margin-top: 64px; }  /*
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 10px 16px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--grid); }
+/* Long fund names wrap rather than push the numbers off a narrower screen */
+#k-holdings td:first-child, #k-exited td:first-child { white-space: normal; }
 th { font-size: 12px; font-weight: 600; color: var(--ink-2); background: var(--surface); position: sticky; top: 0; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 tbody tr:last-child td { border-bottom: 0; }
@@ -358,6 +360,7 @@ tfoot td { font-weight: 600; border-top: 1px solid var(--axis); border-bottom: 0
 .kind-tile-value { font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .kind-tile-gain { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
 .kind-tile-pct { color: var(--muted); font-variant-numeric: tabular-nums; }
+.kind-tile-xirr { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .kind-tile-bar { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
 .kind-tile-bar span { display: block; height: 100%; min-width: 2px; border-radius: 0 2px 2px 0; }
 @media (prefers-reduced-motion: reduce) {
@@ -409,30 +412,19 @@ th .sort:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; bord
 .chip:hover { background: color-mix(in srgb, var(--s1) 22%, var(--surface)); }
 .chip:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
 
-/* Instruments table on the overview: each row opens that tab */
-tr.link-row { cursor: pointer; }
-.row-link { color: var(--ink); font-weight: 600; text-decoration: none; }
-.row-link:hover, tr.link-row:hover .row-link { text-decoration: underline; }
-.row-link:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; border-radius: 4px; }
-.weight { display: inline-flex; align-items: center; justify-content: flex-end; gap: 10px; }
-.weight .track { width: 96px; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
-.weight .track span { display: block; height: 100%; min-width: 2px; background: var(--s1); border-radius: 0 4px 4px 0; }
 
 /* Tax */
-.tax-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; }
+.harvest-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.card .harvest-head h3 + * { margin-top: 0; }
 .meter { height: 10px; border-radius: 5px; background: var(--s1-track); overflow: hidden; margin: 12px 0 6px; }
 .meter > div { height: 100%; background: var(--s1); border-radius: 5px 0 0 5px; }
 .meter-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
 .big { font-size: 28px; font-weight: 600; letter-spacing: -0.01em; }
-.plan { margin-top: 16px; padding: 14px 16px; background: var(--surface-2); border-radius: 8px; font-size: 14px; }
-.plan strong { font-weight: 600; }
-.plan p + p { margin-top: 6px; }
 .fineprint { margin-top: 12px; color: var(--muted); font-size: 12px; }
-.kv { display: grid; gap: 12px; margin: 16px 0 0; }
-.kv div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--grid); padding-bottom: 10px; }
-.kv div:last-child { border-bottom: 0; }
-.kv dt { color: var(--ink-2); font-size: 14px; }
-.kv dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Gains on paper: one row of figures, wrapping on narrow screens */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 16px 24px; margin: 16px 0 0; }
+.stats dt { color: var(--ink-2); font-size: 13px; }
+.stats dd { margin: 4px 0 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Transactions */
 .search {
@@ -471,17 +463,15 @@ tr.link-row { cursor: pointer; }
 .tip .tip-row strong { font-weight: 600; font-variant-numeric: tabular-nums; }
 .tip .tip-row span:last-child { color: var(--ink-2); }
 
-.foot { padding-bottom: 40px; color: var(--muted); font-size: 12px; display: grid; gap: 4px; }
 .error { color: var(--down-text); }
 
 @media (max-width: 900px) {
-  .hero-row, .two-col, .tax-grid { grid-template-columns: 1fr; }
+  .hero-row, .two-col { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
-  .top, main, .foot, .notice-wrap, .tabs { padding-left: 16px; padding-right: 16px; }
+  .top, main, .notice-wrap, .tabs { padding-left: 16px; padding-right: 16px; }
   .tabs a:first-child { margin-left: -8px; }
   .tabs a { padding-left: 8px; padding-right: 8px; }
-  .weight .track { display: none; }
   .kind-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .kind-tile { padding: 14px; }
   .kind-tile-value { font-size: 20px; }
@@ -490,4 +480,6 @@ tr.link-row { cursor: pointer; }
   .tiles, .compare { grid-template-columns: 1fr; }
   .signals { grid-template-columns: 1fr; }
   th, td { padding: 8px 12px; }
+  /* These tables scroll sideways on a phone anyway, so keep names readable instead of a word per line */
+  #k-holdings td:first-child, #k-exited td:first-child { min-width: 180px; }
 }

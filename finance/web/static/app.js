@@ -58,6 +58,8 @@ function duration(days) {
   return `${(days / 365.25).toFixed(1)} years`;
 }
 function plural(n, word) { return `${n} ${word}${n === 1 ? '' : 's'}`; }
+// In capitals, but an acronym's plural keeps its small s: 'Stocks & ETFs' → 'STOCKS & ETFs'
+function caps(label) { return label.replace(/\S+/g, (w) => (/^[A-Z]{2,}s$/.test(w) ? w : w.toUpperCase())); }
 // 74 → '6 years 2 months'
 function yearsMonths(n) {
   return [Math.floor(n / 12) && plural(Math.floor(n / 12), 'year'), n % 12 && plural(n % 12, 'month')].filter(Boolean).join(' ') || '0 months';
@@ -632,7 +634,7 @@ function renderKindTiles(d) {
     return h('a', { class: 'kind-tile', href: `#${k.kind}` },
       h('div', { class: 'kind-tile-head' },
         h('span', { class: 'dot', style: { background: color, boxShadow: `0 0 0 3px ${alpha(color, 0.22)}` }, 'aria-hidden': 'true' }),
-        h('span', { class: 'kind-tile-label' }, k.label),
+        h('span', { class: 'kind-tile-label' }, caps(k.label)),
         h('span', { class: 'kind-tile-weight' }, pct(k.weight))),
       h('div', { class: 'kind-tile-value' }, money(k.value)),
       h('div', { class: 'kind-tile-gain' }, k.counts_in_returns

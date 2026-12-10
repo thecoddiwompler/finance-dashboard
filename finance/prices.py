@@ -7,8 +7,11 @@ IBJA benchmark rates for gold, silver and platinum by fineness. A feed is a dict
 """
 
 import html
+import http.client
 import json
 import re
+import socket
+import ssl
 import time
 import urllib.request
 from bisect import bisect_right
@@ -16,6 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 from itertools import takewhile
 
 STALE_AFTER_SECONDS = 6 * 3600
+CONNECT_TIMEOUT = 5   # per address; a server that's up answers in well under a second
 
 
 class PriceHistory:
@@ -42,10 +46,52 @@ class PriceHistory:
         return (self.dates[-1], self.values[-1]) if self.dates else None
 
 
-def _get_json(url):
+def _connect(address, timeout, source_address=None):
+    """socket.create_connection, but IPv4 addresses first, each with a short connect timeout. Some
+    networks advertise IPv6 that goes nowhere: Yahoo lists four IPv6 addresses first, and waiting out
+    the full timeout on each cost 80 s per fetch before IPv4 was tried."""
+    host, port = address
+    infos = sorted(socket.getaddrinfo(host, port, type=socket.SOCK_STREAM), key=lambda a: a[0] != socket.AF_INET)
+    timeout = timeout if isinstance(timeout, (int, float)) else socket.getdefaulttimeout()
+    error = OSError(f"no address for {host}")
+    for family, kind, proto, _, addr in infos:
+        sock = socket.socket(family, kind, proto)
+        try:
+            sock.settimeout(min(CONNECT_TIMEOUT, timeout or CONNECT_TIMEOUT))
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(addr)
+            sock.settimeout(timeout)
+            return sock
+        except OSError as exc:
+            error = exc
+            sock.close()
+    raise error
+
+
+class _HTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _connect   # http.client's hook for opening the socket
+
+
+class _HTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_HTTPSConnection, req, context=_TLS)
+
+
+_TLS = ssl.create_default_context()
+_OPENER = urllib.request.build_opener(_HTTPSHandler)
+
+
+def _get(url):
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (finance-dashboard)"})
-    with urllib.request.urlopen(request, timeout=20) as response:
-        return json.load(response)
+    with _OPENER.open(request, timeout=20) as response:
+        return response.read()
+
+
+def _get_json(url):
+    return json.loads(_get(url))
 
 
 def _fetch_mfapi(code):
@@ -133,9 +179,7 @@ def parse_ibja(page, code):
 
 
 def _fetch_ibja(code):
-    request = urllib.request.Request("https://ibjarates.com/", headers={"User-Agent": "Mozilla/5.0 (finance-dashboard)"})
-    with urllib.request.urlopen(request, timeout=20) as response:
-        return parse_ibja(response.read().decode("utf-8", errors="ignore"), code)
+    return parse_ibja(_get("https://ibjarates.com/").decode("utf-8", errors="ignore"), code)
 
 
 # kind -> (fetcher, whether past prices are split-adjusted)

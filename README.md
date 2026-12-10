@@ -459,3 +459,5 @@ python -m pytest        # made-up data, no network; tests/test_data_folder.py is
 ```
 
 [CLAUDE.md](CLAUDE.md) explains the code structure and how to add an instrument.
+[CONTRIBUTING.md](CONTRIBUTING.md) covers issues and pull requests, including never sharing real
+financial data.

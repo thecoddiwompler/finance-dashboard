@@ -5,7 +5,7 @@ import sys
 import threading
 from datetime import date
 
-from . import ledger, tax
+from . import ledger, report, tax
 from .config import (DATA_DIR_ENV, DEFAULT_DATA_DIR, SETTINGS_TEMPLATE, DataDirError, SettingsError, data_paths,
                      load_settings)
 from .importers import BY_KEY, IMPORTERS, StatementError
@@ -22,6 +22,9 @@ standard/     THE ONLY FILES THE APP READS. One folder per instrument, one CSV p
 statements/   Your original downloads (CAS PDFs, passbooks, broker exports), kept for reference.
               The app never reads them; convert new ones into standard/ first.
 settings.toml Your settings, such as the first year you filed under the new tax regime. Edit freely.
+last-transactions.md
+              The latest entry per instrument, so you know where new rows start. Rewritten by
+              `python -m finance import` and each time the dashboard starts.
 ledger/       Written by `python -m finance import`. Don't edit; re-import instead.
 cache/        Downloaded price history. Safe to delete.
 """
@@ -74,6 +77,7 @@ def cmd_import(paths, args):
         print(f"✓ {importer.title}: {len(result.records)} holding(s), {txns} transaction(s) from {len(files)} file(s)")
         for warning in result.warnings:
             print(f"    ! {warning}")
+    print(f"Last transactions: {report.write_last_transactions(paths)}")
     return 1 if failed else 0
 
 
@@ -107,6 +111,7 @@ def cmd_serve(paths, args):
 
     app = create_app(paths)
     threading.Thread(target=app.refresh_prices, daemon=True).start()
+    print(f"Last transactions: {report.write_last_transactions(paths)}")
     print(f"Dashboard: http://127.0.0.1:{args.port}  (data: {paths.root})")
     app.run(host="127.0.0.1", port=args.port)  # local only: never exposed to the network
     return 0

@@ -77,6 +77,9 @@ python -m finance serve [--port 5000]  # http://127.0.0.1:5000 (macOS AirPlay of
     totals; disagreements become warnings.
 - `finance/ledger.py`: writes and reads the ledger. It fingerprints the standard files so stale
   imports show up on the dashboard. `load` also runs `carry_switch_costs` across the holdings.
+- `finance/report.py`: writes `<data>/last-transactions.md`, the latest entry per instrument. It runs
+  after `import` and when `serve` starts. It goes in the data folder only, because it holds your
+  data.
 - `finance/config.py`: data paths, and `settings.toml` (`Settings`, `load_settings`).
   `analytics.analyze` takes the settings.
 - `finance/analytics.py`: every number on the dashboard.

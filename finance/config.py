@@ -76,6 +76,11 @@ class DataPaths:
         return self.root / "cache" / "prices"
 
     @property
+    def last_transactions(self):
+        """Written by import and serve: the latest entry per instrument (report.py)."""
+        return self.root / "last-transactions.md"
+
+    @property
     def settings(self):
         """Your settings, such as the year you moved to the new tax regime. See SETTINGS_TEMPLATE."""
         return self.root / "settings.toml"

@@ -88,6 +88,7 @@ python -m finance serve         # add --port 5001 if 5000 is taken (macOS AirPla
 │   │   ├── silver/  platinum/
 │   │   └── other/       watches, diamonds, anything without a daily rate
 ├── settings.toml                 ← your settings, such as the year you moved to the new tax regime
+├── last-transactions.md          ← written by the app: where each instrument's records stop
 ├── statements/                   ← your original downloads, kept for reference; never read
 ├── ledger/                       ← written by `import`; don't edit
 └── cache/                        ← downloaded prices; safe to delete
@@ -124,9 +125,24 @@ python -m finance status            # which files are in each folder, and whethe
 ✓ EPF: 2 holding(s), 98 transaction(s) from 4 file(s)
     ! EPF · Example Ltd: closing balance on 2025-03-31 is 61,200 + 20,100, the entries add up to …
 · Gold: no entries yet
+Last transactions: ~/Documents/finance-data/last-transactions.md
 ```
 
 `✓` read fine, `·` nothing to read yet, `!` worth a look, `✗` a file breaks the standard.
+
+**Where your records stop.** `import`, and starting the dashboard, rewrite `last-transactions.md`
+in the data folder. Check it before adding a new statement, so you know which date the new rows
+start from. It has one row per instrument:
+- **Last transaction:** the date, type, holding and amount of the latest transaction.
+- **Records up to:** the latest date in your files, counting the balances and prices you recorded
+  too, such as a statement's closing NAV.
+
+| Instrument | Last transaction | Type | Holding | Amount | Records up to |
+|---|---|---|---|---|---|
+| Stocks & ETFs | 2025-03-03 | Sell (+1 more that day) | INFY | ₹16,500 | 2025-03-03 |
+| Cash | 2025-06-30 | Balance | Savings | ₹1,20,000 | 2025-06-30 |
+
+Cash has only balances, so its last balance is its last transaction.
 
 Several standard formats include **balance rows** (a statement's unit balance, closing balance and
 so on). `import` checks them against the transactions and tells you if they disagree, which catches

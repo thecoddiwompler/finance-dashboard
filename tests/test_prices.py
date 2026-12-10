@@ -2,6 +2,7 @@
 
 import html
 import json
+import socket
 
 import pytest
 
@@ -20,6 +21,34 @@ PAGE = f"""<html><body>
 <h2>Previous Dates Rate</h2><table><tr>{HEADER}</tr>{TABLE_ROWS}</table>
 <p>*Gold rates per 10gm &amp; Silver rate per 1kg</p>
 </body></html>"""
+
+
+@pytest.mark.parametrize("dead, tried", [(socket.AF_INET6, [socket.AF_INET]),            # IPv6 never waited on
+                                         (socket.AF_INET, [socket.AF_INET, socket.AF_INET6])])  # IPv6 still a fallback
+def test_connect_tries_ipv4_first(monkeypatch, dead, tried):
+    attempts = []
+
+    class FakeSocket:
+        def __init__(self, family, *args):
+            self.family = family
+
+        def settimeout(self, seconds):
+            self.timeout = seconds
+
+        def connect(self, addr):
+            attempts.append(self.family)
+            if self.family == dead:
+                raise TimeoutError("timed out")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(prices.socket, "getaddrinfo", lambda *a, **k: [
+        (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::1", 443, 0, 0)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 443))])
+    monkeypatch.setattr(prices.socket, "socket", FakeSocket)
+    sock = prices._connect(("example.test", 443), 20)
+    assert attempts == tried and sock.timeout == 20
 
 
 def test_ibja_rates_per_gram():

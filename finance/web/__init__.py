@@ -1,6 +1,7 @@
 """The local dashboard: one page plus a JSON API. Serve it with `python -m finance serve`."""
 
 import threading
+from datetime import date
 
 from flask import Flask, jsonify, render_template
 
@@ -13,12 +14,14 @@ def create_app(paths):
     refresh_lock = threading.Lock()
 
     def refresh_prices(force=False):
-        """Fetch stale price histories; None if a refresh is already running."""
+        """Fetch stale price histories for what you hold now, and the benchmark; None if a refresh is
+        already running. Sold holdings keep the history already cached: new prices change nothing for
+        them, and some have none to fetch (delisted, or a bond Yahoo doesn't carry)."""
         if not refresh_lock.acquire(blocking=False):
             return None
         try:
-            feeds = analytics.price_feeds(ledger.load(paths).instruments)
-            return prices.refresh(feeds, paths.prices, force=force)
+            held = [i for i in ledger.load(paths).instruments if i.is_active(date.today())]
+            return prices.refresh(analytics.price_feeds(held), paths.prices, force=force)
         finally:
             refresh_lock.release()
 

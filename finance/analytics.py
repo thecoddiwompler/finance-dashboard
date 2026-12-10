@@ -88,7 +88,7 @@ def analyze(paths, today=None, settings=None):
     return {
         **base,
         "as_of": as_of.isoformat(),
-        "prices_fetched_at": prices.last_fetched(price_feeds(instruments), paths.prices),
+        "prices_fetched_at": prices.last_fetched(price_feeds(active), paths.prices),   # refresh skips sold holdings
         "kinds": [{"kind": k, "label": INSTRUMENT_TYPES[k].label, "count": sum(1 for i in active if i.kind == k)}
                   for k in KIND_ORDER if any(i.kind == k for i in active)],
         "missing_kinds": [cls.label for k, cls in INSTRUMENT_TYPES.items() if not any(i.kind == k for i in instruments)],

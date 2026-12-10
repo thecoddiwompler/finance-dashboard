@@ -1,12 +1,15 @@
 """End to end: standard CSVs → import → ledger → analytics, with made-up numbers and no network."""
 
+import json
+import time
 from datetime import date
 
 import pytest
 
-from finance import analytics, ledger, tax
+from finance import analytics, ledger, prices, tax
 from finance.__main__ import main
 from finance.importers import BY_KEY
+from finance.web import create_app
 
 TODAY = date(2026, 12, 8)
 
@@ -54,6 +57,23 @@ def test_same_day_sell_and_rebuy_is_not_new_money(portfolio):
     s = portfolio["summary"]
     assert s["money_in"] == pytest.approx(10000 + 15000 + 1000 + 100000)  # BBB's 2,000 round trip nets to zero
     assert s["money_out"] == 0
+
+
+def test_prices_are_refreshed_for_holdings_only(paths, write_rows, monkeypatch):
+    # A sold holding's prices change nothing now, and some are gone from Yahoo for good (delisted)
+    write_rows("stocks", "FY2024-25", [stock("2024-05-02", "BUY", "OLD", "1", "100"),
+                                       stock("2024-05-02", "BUY", "NEW", "1", "100"),
+                                       stock("2024-06-03", "SELL", "OLD", "1", "120")])
+    import_all(paths, "stocks")
+    asked = []
+    monkeypatch.setattr(prices, "refresh", lambda feeds, cache_dir, force=False: asked.extend(f["code"] for f in feeds) or {})
+    create_app(paths).refresh_prices(force=True)
+    assert sorted(asked) == sorted(["NEW.NS", analytics.BENCHMARK["feed"]["code"]])
+
+    # "Prices checked" goes by the same holdings, so a sold one's old cache doesn't make prices look stale
+    for code, age in (("NEW_NS", 60), ("OLD_NS", 10 * 86400)):
+        (paths.prices / f"yahoo_{code}.json").write_text(json.dumps({"fetched_at": time.time() - age, "points": []}))
+    assert time.time() - analytics.analyze(paths)["prices_fetched_at"] < 3600
 
 
 def test_pension_adds_up_across_employers(paths, write_rows):

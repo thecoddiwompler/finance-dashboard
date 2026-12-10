@@ -203,7 +203,8 @@ date,time,type,isin,symbol,exchange,series,units,price,amount,ratio,trade_id,ord
 ```
 
 Prices come from Yahoo Finance automatically. Splits and bonuses you don't record are worked out
-from the price history.
+from the price history. Once you've sold a holding, its prices aren't fetched any more: its charts
+keep the history already downloaded, and a delisted share needs none.
 
 ### NPS: `standard/nps/`
 

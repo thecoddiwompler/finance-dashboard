@@ -21,6 +21,12 @@ closed holdings and its transactions. Tabs have their own addresses, such as
 Nothing is uploaded anywhere: your files stay on your Mac, and the dashboard only opens in your own
 browser.
 
+To analyse your portfolio with an LLM or in a spreadsheet, click the **download button** at the top.
+It saves everything the dashboard shows as one JSON file, `money-dashboard-<date>.json`: totals,
+every holding, closed position and transaction, the yearly and tax figures, and the growth
+timelines. A short guide at the top of the file explains the conventions, such as rupees, rates as
+fractions and cash left out of returns, so an LLM reads the numbers correctly.
+
 ---
 
 ## How it works
@@ -447,6 +453,8 @@ These are estimates to guide decisions, not tax advice.
 - With people around, click the eye button at the top. Every amount on every tab turns into ₹•••,
   including units, prices, chart axes and tooltips; percentages and arrows stay visible. Your browser
   remembers the choice until you click it again.
+- The download button's JSON file holds your whole portfolio, even with the eye button on. It leaves
+  out local file paths, which would name your user account. Whatever you upload it to sees all of it.
 - To fetch prices, the app sends fund codes to mfapi.in and stock symbols to Yahoo Finance, and reads
   the public ibjarates.com page for gold, silver and platinum, sending nothing about you. The page loads its chart library
   from cdnjs.cloudflare.com.

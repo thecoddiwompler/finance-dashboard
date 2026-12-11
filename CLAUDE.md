@@ -77,6 +77,9 @@ python -m finance serve [--port 5000]  # http://127.0.0.1:5000 (macOS AirPlay of
     totals; disagreements become warnings.
 - `finance/ledger.py`: writes and reads the ledger. It fingerprints the standard files so stale
   imports show up on the dashboard. `load` also runs `carry_switch_costs` across the holdings.
+- `finance/export.py`: the header's download button (`/api/export`). It returns `analyze()`'s output
+  minus local paths, plus `CONVENTIONS`, a plain guide to the fields for an LLM. Update
+  `CONVENTIONS` when a field's meaning changes.
 - `finance/report.py`: writes `<data>/last-transactions.md`, the latest entry per instrument. It runs
   after `import` and when `serve` starts. It goes in the data folder only, because it holds your
   data.

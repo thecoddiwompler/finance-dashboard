@@ -1,11 +1,12 @@
 """The local dashboard: one page plus a JSON API. Serve it with `python -m finance serve`."""
 
+import json
 import threading
 from datetime import date
 
-from flask import Flask, jsonify, render_template
+from flask import Flask, Response, jsonify, render_template
 
-from .. import analytics, ledger, prices
+from .. import analytics, export, ledger, prices
 from ..config import SettingsError
 
 
@@ -36,6 +37,16 @@ def create_app(paths):
             return jsonify(analytics.analyze(paths))
         except SettingsError as exc:  # a typo in settings.toml: say where, rather than a bare 500
             return jsonify({"error": str(exc)}), 500
+
+    @app.get("/api/export")
+    def export_json():
+        """Everything as one JSON file to download, for the header's download button."""
+        try:
+            body = json.dumps(export.build(paths), ensure_ascii=False, separators=(",", ":"))  # compact: fewer tokens
+        except SettingsError as exc:
+            return jsonify({"error": str(exc)}), 500
+        return Response(body, mimetype="application/json",
+                        headers={"Content-Disposition": f'attachment; filename="money-dashboard-{date.today()}.json"'})
 
     @app.post("/api/refresh")
     def refresh():

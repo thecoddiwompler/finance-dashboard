@@ -122,6 +122,7 @@ p { margin: 0; }
   outline-offset: 2px;
 }
 .btn.icon { width: 34px; padding: 6px 0; }
+a.btn { text-decoration: none; }   /* the export link, styled as a button */
 .btn.icon svg { display: block; width: 16px; height: 16px; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .btn.icon[aria-pressed="true"] { background: var(--surface-2); }
 .btn[disabled] { opacity: 0.6; cursor: progress; }

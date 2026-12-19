@@ -6,7 +6,6 @@
 *.xls
 *.xlsx
 *.json
-archive/
 statements/
 ledger/
 cache/

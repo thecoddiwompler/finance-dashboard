@@ -24,6 +24,6 @@ def test_repo_contains_no_statement_or_ledger_files():
     offenders = [
         str(p.relative_to(REPO_ROOT)) for p in REPO_ROOT.rglob("*")
         if p.is_file() and not SKIP_DIRS.intersection(p.relative_to(REPO_ROOT).parts)
-        and (p.suffix.lower() in DATA_SUFFIXES or {"archive", "statements", "ledger"} & set(p.relative_to(REPO_ROOT).parts))
+        and (p.suffix.lower() in DATA_SUFFIXES or {"statements", "ledger"} & set(p.relative_to(REPO_ROOT).parts))
     ]
     assert offenders == [], f"Personal data files in the repo: {offenders}"

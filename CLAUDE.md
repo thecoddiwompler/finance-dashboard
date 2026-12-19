@@ -12,8 +12,8 @@ runs locally only.
 - Never copy anything from the data folder into code, tests, docs, fixtures or commit messages. That
   covers standard files, statements, ledger JSON, price caches, names, amounts, fund lists, PAN, PRAN,
   UAN, folio numbers and member IDs. Tests use made-up numbers only.
-- `tests/test_privacy.py` fails if a `.pdf/.csv/.tsv/.xls/.xlsx/.json` file, or a `statements/` or
-  `ledger/` folder, appears in the repo. Keep it passing; `.gitignore` is only the second line of defence.
+- `tests/test_privacy.py` fails if a `.pdf/.csv/.tsv/.xls/.xlsx/.json` file, or an `archive/`,
+  `statements/` or `ledger/` folder, appears in the repo. Keep it passing; `.gitignore` is only the second line of defence.
 - The server binds to `127.0.0.1` only. Don't add options that expose it to the network.
 - Standard files carry transactions only, never identity: no PAN, name, DOB, UAN, PRAN, folio numbers
   or member IDs.

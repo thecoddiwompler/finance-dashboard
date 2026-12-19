@@ -95,7 +95,6 @@ python -m finance serve         # add --port 5001 if 5000 is taken (macOS AirPla
 │   │   └── other/       watches, diamonds, anything without a daily rate
 ├── settings.toml                 ← your settings, such as the year you moved to the new tax regime
 ├── last-transactions.md          ← written by the app: where each instrument's records stop
-├── archive/                      ← your original downloads, kept for reference; never read
 ├── ledger/                       ← written by `import`; don't edit
 └── cache/                        ← downloaded prices; safe to delete
 ```
@@ -399,7 +398,7 @@ If the file has a mistake, `status` and the dashboard name the file and the valu
 | `files must be named by financial year, like FY2024-25.csv` | Rename the file; check the two years are consecutive. |
 | `line 14: 2025-04-02 is outside FY2024-25` | Move that row to the next year's file. |
 | `'date' is '02/04/2025'; dates must be YYYY-MM-DD` | Excel can change date formats when saving; format the column as text or `YYYY-MM-DD`. |
-| `! … skipped …, only FY….csv files are read` | Move other files (PDFs, spreadsheets) out of `standard/`, e.g. into `archive/`. |
+| `! … skipped …, only FY….csv files are read` | Move other files (PDFs, spreadsheets) out of `standard/`. |
 | A balance warning (`… but balance_units says …`) | A row is missing or mistyped near that date; compare with the statement. |
 | Yellow "Files in standard/ changed" banner | Run `python -m finance import`, then reload. |
 | `Address already in use` | Use another port: `python -m finance serve --port 5001`. |

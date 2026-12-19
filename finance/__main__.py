@@ -19,7 +19,7 @@ standard/     THE ONLY FILES THE APP READS. One folder per instrument, one CSV p
               Each instrument has a fixed header (README.md in the finance-dashboard repository).
               Dates are YYYY-MM-DD and every row must belong to its file's financial year.
               After changing anything here, run `python -m finance import`.
-statements/   Your original downloads (CAS PDFs, passbooks, broker exports), kept for reference.
+archive/      Your original downloads (CAS PDFs, passbooks, broker exports), kept for reference.
               The app never reads them; convert new ones into standard/ first.
 settings.toml Your settings, such as the first year you filed under the new tax regime. Edit freely.
 last-transactions.md

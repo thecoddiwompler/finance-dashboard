@@ -1,8 +1,10 @@
-"""Price feeds, offline: a made-up IBJA page and a fake fetcher."""
+"""Price feeds, offline: a made-up IBJA page, a made-up AMFI NAV file and fake fetchers."""
 
 import html
 import json
+import os
 import socket
+from datetime import date
 
 import pytest
 
@@ -73,6 +75,107 @@ def test_ibja_silver_and_platinum():
 def test_ibja_layout_change_is_an_error():
     with pytest.raises(ValueError, match="layout may have changed"):
         prices.parse_ibja("<html>nothing here</html>", "999")
+
+
+NAV_HEADER = "Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date"
+
+
+def amfi_file(day="30-Dec-2026", nav="25.5"):
+    """A made-up NAVAll.txt: headings, blank lines, a fund that stopped reporting and one without a NAV."""
+    return "\n".join([NAV_HEADER, " ", "Open Ended Schemes(Equity Scheme - Large Cap Fund)", " ", "Example Mutual Fund", " ",
+                      f"100001;INF000X01011;-;Example Nifty 50 Index Fund;Direct Plan;Growth;{nav};{day}",
+                      "100002;INF000X01029;-;Example Old Fund;Direct Plan;Growth;11.2;02-Jul-2018",
+                      f"100003;INF000X01037;-;Example New Fund;Direct Plan;Growth;N.A.;{day}", ""])
+
+
+FUND = {"kind": "mfapi", "code": "100001"}
+DAY = date(2026, 12, 31)
+
+
+def test_amfi_file_read_by_column_headings():
+    assert prices.parse_amfi(amfi_file()) == {"100001": (date(2026, 12, 30), 25.5), "100002": (date(2018, 7, 2), 11.2)}
+    older = "Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date\n" \
+            "100001;INF000X01011;-;Example Nifty 50 Index Fund - Direct Plan - Growth;25.5;30-Dec-2026"
+    assert prices.parse_amfi(older) == {"100001": (date(2026, 12, 30), 25.5)}
+    with pytest.raises(ValueError, match="layout may have changed"):
+        prices.parse_amfi("<html>Access denied</html>")
+
+
+@pytest.fixture
+def fake_sources(monkeypatch):
+    """AMFI's file and mfapi.in's history, offline. `calls` records each request."""
+    calls = {"amfi": [], "mfapi": 0}
+    files = []
+
+    def fetch_amfi(since=None):
+        calls["amfi"].append(since)
+        return files.pop(0) if files else None   # None: unchanged since `since`
+
+    def fetch_mfapi(code):
+        calls["mfapi"] += 1
+        return [["2026-12-23", 24.0], ["2026-12-24", 24.5]]
+
+    monkeypatch.setattr(prices, "_fetch_amfi_file", fetch_amfi)
+    monkeypatch.setattr(prices, "_fetch_mfapi", fetch_mfapi)
+    return calls, files
+
+
+def test_funds_refresh_from_the_amfi_file(tmp_path, fake_sources):
+    calls, files = fake_sources
+    older = tmp_path / "amfi_NAVAll_2026-12-29.txt"
+    older.write_text(amfi_file("29-Dec-2026", "25.0"))
+    os.utime(older, (1_700_000_000, 1_700_000_000))
+    files.append((amfi_file(), 1_800_000_000))
+    assert prices.refresh([FUND], tmp_path, force=True, today=DAY) == {}
+    history = prices.load(FUND, tmp_path)
+    assert [(str(d), v) for d, v in zip(history.dates, history.values)] == [
+        ("2026-12-23", 24.0), ("2026-12-24", 24.5), ("2026-12-30", 25.5)]   # the past from mfapi.in, the latest from AMFI
+    kept = list(tmp_path.glob("amfi_NAVAll_*"))
+    assert [p.name for p in kept] == ["amfi_NAVAll_2026-12-30.txt"]   # named by its NAV date; the older file is gone
+    assert kept[0].stat().st_mtime == 1_800_000_000                   # AMFI's Last-Modified, for the next check
+
+    # The next refresh asks AMFI only whether the file changed since then, and mfapi.in not at all
+    assert prices.refresh([FUND], tmp_path, force=True, today=DAY) == {}
+    assert calls == {"amfi": [1_700_000_000, 1_800_000_000], "mfapi": 1}
+    assert [p.name for p in tmp_path.glob("amfi_NAVAll_*")] == ["amfi_NAVAll_2026-12-30.txt"]
+
+
+def test_a_file_with_todays_navs_is_not_checked_again(tmp_path, fake_sources):
+    calls, _ = fake_sources
+    (tmp_path / "amfi_NAVAll_2026-12-31.txt").write_text(amfi_file("31-Dec-2026", "26.0"))
+    assert prices.refresh([FUND], tmp_path, force=True, today=DAY) == {}
+    assert calls["amfi"] == [] and prices.load(FUND, tmp_path).latest == (date(2026, 12, 31), 26.0)
+
+
+def test_amfi_failure_keeps_the_cache(tmp_path, monkeypatch):
+    def offline(since=None):
+        raise OSError("timed out")
+
+    (tmp_path / "mfapi_100001.json").write_text(json.dumps({"fetched_at": 0, "history": True,
+                                                            "points": [["2026-12-24", 24.5]]}))
+    monkeypatch.setattr(prices, "_fetch_amfi_file", offline)
+    errors = prices.refresh([FUND, {"kind": "mfapi", "code": "100009"}], tmp_path, force=True, today=DAY)
+    assert set(errors) == {"100001", "100009"} and "timed out" in errors["100001"]
+    assert prices.load(FUND, tmp_path).latest == (date(2026, 12, 24), 24.5)
+    assert json.loads((tmp_path / "mfapi_100001.json").read_text())["fetched_at"] == 0   # still due next time
+
+
+def test_past_navs_are_tried_again_until_mfapi_answers(tmp_path, fake_sources, monkeypatch):
+    calls, files = fake_sources
+    answers = [OSError("timed out"), [["2026-12-24", 24.5]]]
+
+    def fetch_mfapi(code):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(prices, "_fetch_mfapi", fetch_mfapi)
+    files.append((amfi_file(), 1_800_000_000))
+    assert "mfapi.in" in prices.refresh([FUND], tmp_path, force=True, today=DAY)["100001"]
+    assert prices.load(FUND, tmp_path).latest == (date(2026, 12, 30), 25.5)   # the latest NAV is kept anyway
+    assert prices.refresh([FUND], tmp_path, force=True, today=DAY) == {}
+    assert answers == [] and len(prices.load(FUND, tmp_path).dates) == 2
 
 
 def test_refresh_keeps_days_the_source_no_longer_shows(tmp_path, monkeypatch):

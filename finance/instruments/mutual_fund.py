@@ -3,7 +3,8 @@ from .base import UnitHolding
 
 
 class MutualFund(UnitHolding):
-    """A mutual fund scheme. NAVs from mfapi.in via meta.price_feed; meta.plan is "Direct" or "Regular"."""
+    """A mutual fund scheme. NAVs from AMFI's daily file via meta.price_feed (see prices.py); meta.plan
+    is "Direct" or "Regular"."""
 
     kind = "mutual_fund"
     label = "Mutual funds"

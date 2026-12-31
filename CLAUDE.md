@@ -88,7 +88,14 @@ python -m finance serve [--port 5000]  # http://127.0.0.1:5000 (macOS AirPlay of
 - `finance/analytics.py`: every number on the dashboard.
 - `finance/tax.py`: Indian capital-gains rules. Re-check them after each Budget.
 - `finance/prices.py`: price feeds, cached in the data folder.
-  - mfapi.in for mutual fund NAVs, and Yahoo Finance for NSE/BSE.
+  - Mutual funds: AMFI's daily `NAVAll.txt`, one file for every fund, kept in the price cache as
+    `amfi_NAVAll_<NAV date>.txt`.
+    - Once the cached file has today's NAVs it's used as is. Before that, refresh asks AMFI whether
+      the file changed (If-Modified-Since), so an unchanged file downloads nothing.
+    - A new file replaces the old one, and each fund's history gains that day's NAV.
+    - mfapi.in only fills in a fund's past, once (the `history` flag in its cache file).
+    - The feed kind is still `mfapi`, keyed by the AMFI scheme code, so ledgers and caches carry over.
+  - Yahoo Finance for NSE/BSE.
   - IBJA for gold, silver and platinum ₹/g by fineness, read from the ibjarates.com page.
     - The recent-days table is read by its column headings.
     - A fineness IBJA doesn't quote is scaled from 999.

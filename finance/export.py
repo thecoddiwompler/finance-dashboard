@@ -36,7 +36,7 @@ CONVENTIONS = [
     "by employers and counted in no value: a monthly pension needs 10 years of service.",
     "benchmark replays the exact cash flows into a Nifty 50 index fund; fd replays them into a 7% FD. "
     "discipline describes investing habits over the last 12 months.",
-    "Prices: mutual fund NAVs from mfapi.in, stocks from Yahoo Finance, gold and silver from IBJA. FDs are valued "
+    "Prices: mutual fund NAVs from AMFI's daily NAV file, stocks from Yahoo Finance, gold and silver from IBJA. FDs are valued "
     "by compounding their rate quarterly. as_of is the valuation date.",
 ]
 

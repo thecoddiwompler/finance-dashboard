@@ -96,7 +96,7 @@ python -m finance serve         # add --port 5001 if 5000 is taken (macOS AirPla
 ├── settings.toml                 ← your settings, such as the year you moved to the new tax regime
 ├── last-transactions.md          ← written by the app: where each instrument's records stop
 ├── ledger/                       ← written by `import`; don't edit
-└── cache/                        ← downloaded prices; safe to delete
+└── cache/                        ← downloaded prices and AMFI's latest NAV file; safe to delete
 ```
 
 The rules, which `import` enforces:
@@ -454,8 +454,9 @@ These are estimates to guide decisions, not tax advice.
   remembers the choice until you click it again.
 - The download button's JSON file holds your whole portfolio, even with the eye button on. It leaves
   out local file paths, which would name your user account. Whatever you upload it to sees all of it.
-- To fetch prices, the app sends fund codes to mfapi.in and stock symbols to Yahoo Finance, and reads
-  the public ibjarates.com page for gold, silver and platinum, sending nothing about you. The page loads its chart library
+- To fetch prices, the app downloads AMFI's public file of every fund's NAV, sends a new fund's code
+  to mfapi.in once for its past NAVs, sends stock symbols to Yahoo Finance, and reads the public
+  ibjarates.com page for gold, silver and platinum, sending nothing about you. The page loads its chart library
   from cdnjs.cloudflare.com.
 
 ## For developers

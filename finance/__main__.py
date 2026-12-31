@@ -24,7 +24,7 @@ last-transactions.md
               The latest entry per instrument, so you know where new rows start. Rewritten by
               `python -m finance import` and each time the dashboard starts.
 ledger/       Written by `python -m finance import`. Don't edit; re-import instead.
-cache/        Downloaded price history. Safe to delete.
+cache/        Downloaded price history, and AMFI's latest NAV file (only the newest is kept). Safe to delete.
 """
 
 
